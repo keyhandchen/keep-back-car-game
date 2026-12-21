@@ -327,6 +327,11 @@ const el = {
 
   settingsDialog: document.getElementById('settingsDialog'),
   openSettingsBtn: document.getElementById('openSettingsBtn'),
+  collabBtn: document.getElementById('collabBtn'),
+  threadsBtn: document.getElementById('threadsBtn'),
+  topbarContactPanel: document.getElementById('topbarContactPanel'),
+  collabInfo: document.getElementById('collabInfo'),
+  threadsInfo: document.getElementById('threadsInfo'),
   closeSettingsBtn: document.getElementById('closeSettingsBtn'),
   apiKeyInput: document.getElementById('apiKeyInput'),
   aiModelSelect: document.getElementById('aiModelSelect'),
@@ -1872,10 +1877,10 @@ function renderDex() {
   const filtered = allCars.filter((car) => {
     const entry = state.garage[car.id];
     const unlocked = Boolean(entry);
-    if (currentFilter === 'today' && (!unlocked || entry.lastDate !== today)) return false;
+    // 讓圖鑑版面簡潔：尚未拍攝解鎖的車輛不顯示
+    if (!unlocked) return false;
+    if (currentFilter === 'today' && entry.lastDate !== today) return false;
     if (currentFilter === 'ev' && !isEvCar(car)) return false;
-    if (currentFilter === 'unlocked' && !unlocked) return false;
-    if (currentFilter === 'locked' && unlocked) return false;
     if (['N', 'R', 'SR', 'SSR'].includes(currentFilter) && car.rarity !== currentFilter) return false;
     if (currentBrand !== 'all' && car.brand !== currentBrand) return false;
     if (!matchesEra(car, currentEra)) return false;
@@ -1892,7 +1897,10 @@ function renderDex() {
   if (filtered.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'mode-note';
-    empty.textContent = '找不到符合篩選條件的車款，試著切換品牌或清除搜尋關鍵字。';
+    const hasAnyUnlocked = Object.keys(state.garage || {}).length > 0;
+    empty.textContent = hasAnyUnlocked
+      ? '找不到符合篩選條件的已拍車款，試著切換條件或清除搜尋關鍵字。'
+      : '尚未拍攝任何車款。點上方「拍車尾／車側」或「遇見下一台」即可開始收集你的圖鑑！';
     el.dexGrid.appendChild(empty);
     return;
   }
@@ -2235,6 +2243,19 @@ el.jumpToSettingsBtn.addEventListener('click', () => {
   el.apiKeyInput.value = getApiKey();
   el.settingsDialog.showModal();
 });
+
+if (el.collabBtn && el.threadsBtn && el.topbarContactPanel) {
+  const toggleTopbarInfo = (which) => {
+    const target = which === 'collab' ? el.collabInfo : el.threadsInfo;
+    const other = which === 'collab' ? el.threadsInfo : el.collabInfo;
+    const nextOpen = target.hidden;
+    target.hidden = !nextOpen;
+    if (nextOpen) other.hidden = true;
+    el.topbarContactPanel.hidden = el.collabInfo.hidden && el.threadsInfo.hidden;
+  };
+  el.collabBtn.addEventListener('click', () => toggleTopbarInfo('collab'));
+  el.threadsBtn.addEventListener('click', () => toggleTopbarInfo('threads'));
+}
 
 el.openSettingsBtn.addEventListener('click', () => {
   el.apiKeyInput.value = getApiKey();

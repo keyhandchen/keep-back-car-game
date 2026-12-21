@@ -32,16 +32,28 @@
         <span class="brand-mark" aria-hidden="true">遠</span>
         <div class="brand-text">
           <span class="brand-name">離它遠一點</span>
-          <span class="brand-sub">看車尾與車側 · 估殘值保荷包</span>
+          <span class="brand-sub">拍拍車 顧錢包</span>
         </div>
       </div>
 
       <div class="topbar-actions">
+        <button type="button" class="btn btn-ghost" id="collabBtn">keyhand協作</button>
+        <button type="button" class="btn btn-ghost" id="threadsBtn">Threads</button>
         <div class="level-chip" id="levelChip" aria-live="polite">
           <span class="level-badge" id="levelBadge">Lv.1</span>
           <span class="level-title" id="levelTitle">跟車新手</span>
         </div>
         <button type="button" class="btn btn-ghost" id="openSettingsBtn">設定</button>
+      </div>
+    </div>
+    <div class="container topbar-reveal" id="topbarContactPanel" hidden>
+      <div class="topbar-reveal-item" id="collabInfo" hidden>
+        <span>協作聯絡：</span>
+        <a href="mailto:keyhandchen@gmail.com" class="footer-link">keyhandchen@gmail.com</a>
+      </div>
+      <div class="topbar-reveal-item" id="threadsInfo" hidden>
+        <span>Threads 帳號：</span>
+        <a href="https://www.threads.com/@keyhand" target="_blank" rel="noopener noreferrer" class="footer-link">@keyhand（開啟連結）</a>
       </div>
     </div>
   </header>
@@ -205,11 +217,9 @@
           </select>
         </div>
         <div class="filter-bar" role="tablist" aria-label="圖鑑篩選" id="filterBar">
-          <button type="button" class="filter-pill is-active" data-filter="all" role="tab" aria-selected="true">全部</button>
+          <button type="button" class="filter-pill is-active" data-filter="all" role="tab" aria-selected="true">全部已拍</button>
           <button type="button" class="filter-pill" data-filter="today" role="tab" aria-selected="false">今日拍攝</button>
           <button type="button" class="filter-pill" data-filter="ev" role="tab" aria-selected="false">電動車 EV</button>
-          <button type="button" class="filter-pill" data-filter="unlocked" role="tab" aria-selected="false">已解鎖</button>
-          <button type="button" class="filter-pill" data-filter="locked" role="tab" aria-selected="false">未解鎖</button>
           <button type="button" class="filter-pill" data-filter="N" role="tab" aria-selected="false">常見</button>
           <button type="button" class="filter-pill" data-filter="R" role="tab" aria-selected="false">少見</button>
           <button type="button" class="filter-pill" data-filter="SR" role="tab" aria-selected="false">罕見</button>
@@ -222,7 +232,7 @@
   </main>
 
   <footer class="container site-footer">
-    <p>本工具為本機遊戲原型，殘值區間僅供娛樂與市場參考，實際收購價請以里程、車況與現場鑑定為準。</p>
+    <p>本工具為遊戲原型，殘值區間僅供娛樂與市場參考，實際收購價請以里程、車況與現場鑑定為準。</p>
   </footer>
 
   <!-- 裁切與夜間增亮前處理 Modal -->

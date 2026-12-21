@@ -150,7 +150,31 @@ label {
 .topbar-actions {
   display: flex;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.topbar-reveal {
+  padding-bottom: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 13px;
+}
+
+.topbar-reveal[hidden],
+.topbar-reveal-item[hidden] {
+  display: none;
+}
+
+.topbar-reveal-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--surface);
+  border: 1px solid var(--line);
 }
 
 .level-chip {
@@ -1333,6 +1357,35 @@ label {
 
 .site-footer p {
   margin: 0;
+}
+
+.footer-collab {
+  margin-top: 10px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  font-size: 13px;
+}
+
+.footer-collab-title {
+  font-weight: 800;
+  color: var(--ink);
+}
+
+.footer-link {
+  color: var(--accent);
+  text-decoration: none;
+  font-weight: 600;
+}
+
+.footer-link:hover {
+  text-decoration: underline;
+}
+
+.footer-threads-placeholder {
+  color: var(--ink-tertiary);
+  font-weight: 500;
 }
 
 /* Dialog / Modal */
