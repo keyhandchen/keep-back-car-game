@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>離它遠一點 — 看車尾與車側，預估前車殘值</title>
+  <meta name="theme-color" content="#d44424">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="離它遠一點">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="assets/icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin="" defer></script>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "./vendor/three/three.module.min.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">遠</span>
+        <div class="brand-text">
+          <span class="brand-name">離它遠一點</span>
+          <span class="brand-sub">看車尾與車側 · 估殘值保荷包</span>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <div class="level-chip" id="levelChip" aria-live="polite">
+          <span class="level-badge" id="levelBadge">Lv.1</span>
+          <span class="level-title" id="levelTitle">跟車新手</span>
+        </div>
+        <button type="button" class="btn btn-ghost" id="openSettingsBtn">設定</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container main-content">
+    <!-- 3D 公路遊戲舞台 -->
+    <section class="game-stage-card" id="stageSection" aria-label="3D 公路遊戲舞台">
+      <div class="stage-viewport" id="stage3d">
+        <div class="stage-hud-top">
+          <div class="stage-car-chip">
+            <span class="stage-chip-label" id="hudLeadMeta">3D 前車預覽</span>
+            <strong id="hudLeadName">Nissan Cefiro</strong>
+          </div>
+          <div class="stage-cam-switch" role="group" aria-label="視角切換">
+            <button type="button" class="cam-pill is-active" data-cam="rear">平面</button>
+            <button type="button" class="cam-pill" data-cam="iso45">45度</button>
+            <button type="button" class="cam-pill" data-cam="top">俯視</button>
+            <button type="button" class="cam-pill" data-cam="side">車側</button>
+          </div>
+        </div>
+
+        <div class="stage-distance-chip is-safe" id="hudDistanceChip">正常距離 · 2 個車身</div>
+
+        <div class="stage-hud-bottom">
+          <label class="btn btn-primary" for="cameraInput">
+            <span>拍車尾／車側</span>
+          </label>
+          <input id="cameraInput" class="sr-only" type="file" accept="image/*" capture="environment">
+
+          <label class="btn btn-secondary" for="galleryInput">
+            <span>相簿</span>
+          </label>
+          <input id="galleryInput" class="sr-only" type="file" accept="image/*">
+
+          <button type="button" class="btn btn-stage-demo" id="demoScanBtn">遇見下一台</button>
+        </div>
+      </div>
+
+      <div class="stage-footer-bar">
+        <p class="mode-note" id="aiModeNote">拖曳畫面可旋轉視角。未填 API Key 時為本機模擬模式，可於「設定」填入免費 Gemini API Key。</p>
+        <p class="mode-tip">安全提醒：請由乘客或停車後拍攝，駕駛行進間切勿操作手機。</p>
+      </div>
+    </section>
+
+    <!-- 每日積分儀表板 -->
+    <section class="hero-grid stats-only-grid" aria-label="今日進度與連續簽到">
+      <div class="stats-panel">
+        <div class="stats-top">
+          <div>
+            <div class="stat-label">今日積分</div>
+            <div class="stat-big">
+              <span id="todayPointsText">0</span>
+              <span class="stat-unit">/ 500</span>
+            </div>
+          </div>
+          <button type="button" class="btn btn-checkin" id="checkinBtn">每日簽到 +30</button>
+        </div>
+
+        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="500" aria-valuenow="0" id="dailyProgressBar">
+          <div class="progress-fill" id="dailyProgressFill"></div>
+        </div>
+
+        <div class="stats-row">
+          <div class="mini-stat">
+            <span class="stat-label">總積分</span>
+            <strong id="totalPointsText">0</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="stat-label">連續天數</span>
+            <strong><span id="streakText">0</span> 天</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="stat-label">圖鑑進度</span>
+            <strong id="dexCountText">0 / 216</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="stat-label">今日總價</span>
+            <strong id="todayValueText">0 萬</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="stat-label">車庫總值</span>
+            <strong id="garageValueText">0 萬</strong>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 街頭捕獲地圖（拍車時自動記錄位置並標記於街道上） -->
+    <section class="section-card map-section" id="mapSection" aria-label="街頭捕獲地圖">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">街頭捕獲地圖</h2>
+          <p class="section-sub">拍車時自動記錄當下 GPS 位置（已自動遮蔽車牌），點擊地圖圖釘可直接開啟對應車款圖鑑。</p>
+        </div>
+        <div class="route-head-actions">
+          <div class="stage-cam-switch" role="group" aria-label="地圖範圍切換" id="mapRangeBar">
+            <button type="button" class="cam-pill is-active" data-map-range="today">今日</button>
+            <button type="button" class="cam-pill" data-map-range="all">全部</button>
+          </div>
+          <button type="button" class="btn btn-outline btn-sm" id="locateMapBtn">定位目前位置</button>
+          <button type="button" class="btn btn-secondary btn-sm" id="toggleMapFullscreenBtn">全螢幕</button>
+          <span class="route-active-pill" id="mapCountBadge">已標記 0 點</span>
+        </div>
+      </div>
+
+      <div class="street-map-wrap" id="streetMap" aria-label="台灣街道捕獲地圖"></div>
+      <div class="map-empty-hint" id="mapEmptyHint">尚未有含定位紀錄的捕獲車款。開啟定位後拍車或按「遇見下一台」，車子就會出現在地圖街道上。</div>
+      <div class="map-recent-list" id="mapRecentList"></div>
+    </section>
+
+    <!-- 每日任務與近 7 日積分 -->
+    <section class="daily-grid" id="dailySection" aria-label="每日任務與積分紀錄">
+      <div class="section-card">
+        <div class="section-head">
+          <h2 class="section-title">每日任務</h2>
+          <span class="section-meta" id="todayDateLabel"></span>
+        </div>
+        <div class="quest-list" id="questList"></div>
+      </div>
+
+      <div class="section-card">
+        <div class="section-head">
+          <h2 class="section-title">近 7 天積分紀錄</h2>
+          <span class="section-meta">每天打卡不中斷</span>
+        </div>
+        <div class="week-chart" id="weekChart" aria-label="近 7 天每日積分長條圖"></div>
+      </div>
+    </section>
+
+    <!-- 每日拍攝車款與當日總價紀錄 -->
+    <section class="section-card daily-log-section" id="dailyLogSection" aria-label="每日拍攝紀錄">
+      <div class="section-head">
+        <div>
+          <h2 class="section-title">每日拍攝紀錄</h2>
+          <p class="section-sub">自動統計每天拍了哪些車、當日總價加總與拍攝地點。</p>
+        </div>
+        <span class="route-active-pill" id="todayLogSummary">今日 0 台 · 0 萬</span>
+      </div>
+      <div class="daily-log-list" id="dailyLogList"></div>
+    </section>
+
+    <!-- 街頭車庫圖鑑 -->
+    <section class="dex-section" id="dexSection" aria-label="街頭車庫圖鑑">
+      <div class="dex-head">
+        <div>
+          <h2 class="section-title">街頭車庫圖鑑</h2>
+          <p class="section-sub">拍到未收錄車款享首次解鎖 +100 分，重複拍攝也能再賺積分並累積遇見次數。</p>
+        </div>
+
+        <div class="dex-tools">
+          <input type="search" id="dexSearchInput" class="text-input dex-search" placeholder="搜尋品牌或車型（例如 Tercel、K8、RAV4）" aria-label="搜尋車型">
+          <select id="eraFilterSelect" class="dex-brand-select" aria-label="依年代篩選">
+            <option value="all">全部年代（1986–2026）</option>
+            <option value="vintage">1986–1995 懷舊經典</option>
+            <option value="classic">1996–2005 經典老車</option>
+            <option value="golden">2006–2015 黃金世代</option>
+            <option value="modern">2016–2026 現役新世代</option>
+          </select>
+          <select id="brandFilterSelect" class="dex-brand-select" aria-label="依品牌篩選">
+            <option value="all">全部品牌</option>
+          </select>
+        </div>
+        <div class="filter-bar" role="tablist" aria-label="圖鑑篩選" id="filterBar">
+          <button type="button" class="filter-pill is-active" data-filter="all" role="tab" aria-selected="true">全部</button>
+          <button type="button" class="filter-pill" data-filter="today" role="tab" aria-selected="false">今日拍攝</button>
+          <button type="button" class="filter-pill" data-filter="ev" role="tab" aria-selected="false">電動車 EV</button>
+          <button type="button" class="filter-pill" data-filter="unlocked" role="tab" aria-selected="false">已解鎖</button>
+          <button type="button" class="filter-pill" data-filter="locked" role="tab" aria-selected="false">未解鎖</button>
+          <button type="button" class="filter-pill" data-filter="N" role="tab" aria-selected="false">常見</button>
+          <button type="button" class="filter-pill" data-filter="R" role="tab" aria-selected="false">少見</button>
+          <button type="button" class="filter-pill" data-filter="SR" role="tab" aria-selected="false">罕見</button>
+          <button type="button" class="filter-pill" data-filter="SSR" role="tab" aria-selected="false">夢幻</button>
+        </div>
+      </div>
+
+      <div class="dex-grid" id="dexGrid"></div>
+    </section>
+  </main>
+
+  <footer class="container site-footer">
+    <p>本工具為本機遊戲原型，殘值區間僅供娛樂與市場參考，實際收購價請以里程、車況與現場鑑定為準。</p>
+  </footer>
+
+  <!-- 裁切與夜間增亮前處理 Modal -->
+  <dialog class="modal" id="cropDialog" aria-labelledby="cropDialogTitle">
+    <div class="modal-body crop-modal">
+      <div class="result-top">
+        <h2 id="cropDialogTitle" class="modal-title">框選目標車尾（提升辨識率）</h2>
+        <button type="button" class="icon-close" id="cancelCropBtn" aria-label="取消裁切">取消</button>
+      </div>
+      <p class="field-help">拖曳畫面把前車移到框內，並用滑桿放大去掉背景與隔壁車。辨識時會保留 1024px 高解析度讓銘牌更清晰。</p>
+
+      <div class="crop-stage" id="cropStage">
+        <canvas id="cropCanvas" width="640" height="400"></canvas>
+        <div class="crop-guide" aria-hidden="true"></div>
+      </div>
+
+      <div class="crop-controls">
+        <label class="crop-slider-row" for="cropZoomRange">
+          <span>放大倍率</span>
+          <strong id="cropZoomValue">1.0×</strong>
+        </label>
+        <input type="range" id="cropZoomRange" min="1" max="2.8" step="0.05" value="1">
+
+        <label class="crop-toggle-row">
+          <input type="checkbox" id="cropEnhanceCheck">
+          <span>夜間／暗處自動增亮與強化對比（讓字標更清楚）</span>
+        </label>
+
+        <label class="crop-toggle-row">
+          <input type="checkbox" id="cropMaskPlateCheck" checked>
+          <span>自動遮蔽車牌（存入圖鑑前自動加上霧面馬賽克）</span>
+        </label>
+
+        <div id="cropPlatePosWrap">
+          <label class="crop-slider-row" for="cropPlateYRange">
+            <span>車牌遮蔽上下位置微調</span>
+            <strong id="cropPlateYValue">72%</strong>
+          </label>
+          <input type="range" id="cropPlateYRange" min="35" max="90" step="1" value="72">
+        </div>
+      </div>
+
+      <div class="settings-actions crop-actions">
+        <button type="button" class="btn btn-outline" id="skipCropBtn">略過直接辨識</button>
+        <button type="button" class="btn btn-primary" id="confirmCropBtn">確認裁切並辨識</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 掃描分析 Modal -->
+  <dialog class="modal" id="scanDialog" aria-labelledby="scanDialogTitle">
+    <div class="modal-body scan-modal">
+      <h2 id="scanDialogTitle" class="modal-title">正在分析車尾特徵…</h2>
+      <div class="scan-stage">
+        <img id="scanPreviewImg" alt="待辨識車尾照片" src="">
+        <div class="scan-beam" aria-hidden="true"></div>
+      </div>
+      <p class="scan-status" id="scanStatusText">比對尾燈光條、廠徽比例與改款世代…</p>
+    </div>
+  </dialog>
+
+  <!-- 開卡結果 / 圖鑑詳情 Modal -->
+  <dialog class="modal" id="resultDialog" aria-labelledby="resultTitle">
+    <div class="modal-body result-modal">
+      <div class="result-top">
+        <span class="rarity-pill" id="resultRarityPill">R</span>
+        <span class="result-tag" id="resultUnlockTag">新圖鑑解鎖</span>
+        <span class="confidence-pill" id="resultConfidencePill" hidden>信心度 82%</span>
+        <button type="button" class="icon-close" id="closeResultBtn" aria-label="關閉視窗">關閉</button>
+      </div>
+
+      <div class="result-media-tabs" role="tablist" aria-label="預覽方式">
+        <button type="button" class="filter-pill is-active" data-media-tab="3d" id="tabMedia3d" role="tab" aria-selected="true">3D 對應建模</button>
+        <button type="button" class="filter-pill" data-media-tab="compare" id="tabMediaCompare" role="tab" aria-selected="false">車尾比對</button>
+        <button type="button" class="filter-pill" data-media-tab="photo" id="tabMediaPhoto" role="tab" aria-selected="false">拍攝照片</button>
+        <span class="model-kind-badge" id="resultModelKindBadge">四門房車 3D</span>
+      </div>
+
+      <div class="result-photo-wrap" id="result3dWrap">
+        <div class="mini-3d-stage" id="miniStage3d"></div>
+        <span class="mini-3d-hint">手指／滑鼠拖曳 360° 檢視車尾與車側</span>
+      </div>
+
+      <div class="compare-wrap" id="resultCompareWrap" hidden>
+        <div class="compare-pane">
+          <span class="compare-label">你的照片</span>
+          <img id="compareUserPhoto" alt="使用者拍攝的車尾照片" src="">
+          <span class="plate-privacy-overlay" id="comparePlateMask" hidden>車牌已遮蔽</span>
+        </div>
+        <div class="compare-pane">
+          <span class="compare-label" id="compareRefLabel">車尾參考圖</span>
+          <img id="compareRefImg" alt="對應車型標準車尾視角參考圖" src="">
+        </div>
+      </div>
+
+      <div class="result-photo-wrap" id="resultPhotoWrap" hidden>
+        <img id="resultPhoto" alt="車尾圖鑑圖片" src="">
+        <span class="plate-privacy-overlay" id="resultPlateMask" hidden>車牌已遮蔽</span>
+      </div>
+
+      <!-- 模擬模式／未連線 AI 警示條 -->
+      <div class="sim-warning" id="simWarningBox" hidden>
+        <div class="sim-warning-text">
+          <strong id="simWarningTitle">尚未啟用真實 AI 看圖辨識</strong>
+          <span id="simWarningDesc">目前為模擬結果，並未實際讀取照片文字（如 CEFIRO 銘牌）。請先填入免費的 Gemini API Key 或手動校正車型。</span>
+        </div>
+        <button type="button" class="btn btn-outline btn-sm" id="jumpToSettingsBtn">填入 API Key</button>
+      </div>
+
+      <!-- Top 3 候選車款確認區 -->
+      <div class="candidates-box" id="candidatesBox" hidden>
+        <div class="candidates-head">
+          <span class="stat-label">辨識候選（點選最符合的車款可協助鑑定 +15 分）</span>
+        </div>
+        <div class="candidates-list" id="candidatesList"></div>
+      </div>
+
+      <!-- 低信心度雙角度補拍區 -->
+      <div class="rescan-box" id="rescanBox" hidden>
+        <div class="rescan-text">
+          <strong>信心度偏低？補拍第 2 張角度（車頭／車側）</strong>
+          <span>雙圖聯合辨識可顯著提升準確率，並額外獲得 +20 分。</span>
+        </div>
+        <label class="btn btn-outline btn-sm" for="extraAngleInput">補拍第 2 張</label>
+        <input id="extraAngleInput" class="sr-only" type="file" accept="image/*" capture="environment">
+      </div>
+
+      <div class="result-head">
+        <div>
+          <p class="result-brand" id="resultBrand">Toyota</p>
+          <h2 class="modal-title" id="resultTitle">Corolla Altis</h2>
+          <p class="result-meta" id="resultMeta">第 12 代 · 2019–2024</p>
+        </div>
+        <div class="result-price">
+          <span class="stat-label">市場成交／重置行情</span>
+          <strong id="resultPriceRange">NT$ 44–62 萬</strong>
+          <span class="tradein-sub" id="resultTradeInRange">參考車商收購約 NT$ 38–53 萬</span>
+        </div>
+      </div>
+
+      <div class="distance-banner" id="distanceBanner">
+        <span class="distance-badge" id="distanceBadge">保持禮貌</span>
+        <span class="distance-detail" id="distanceDetail">建議保持 3 個車身，安心跟車</span>
+      </div>
+
+      <div class="points-receipt" id="pointsReceipt" hidden>
+        <div class="receipt-title">本次獲得積分</div>
+        <div class="receipt-rows" id="receiptRows"></div>
+        <div class="receipt-total">
+          <span>總計入帳</span>
+          <strong id="receiptTotalText">+0 分</strong>
+        </div>
+      </div>
+
+      <div class="adjust-box">
+        <div class="adjust-group adjust-full">
+          <label for="genSelect">世代／年式價格選擇</label>
+          <select id="genSelect"></select>
+        </div>
+        <div class="adjust-group">
+          <label for="mileageSelect">里程區間微調</label>
+          <select id="mileageSelect">
+            <option value="low">3 萬公里以下（+8%）</option>
+            <option value="mid" selected>3–8 萬公里（基準）</option>
+            <option value="high">8 萬公里以上（-13%）</option>
+          </select>
+        </div>
+        <div class="adjust-group">
+          <label for="conditionSelect">車況微調</label>
+          <select id="conditionSelect">
+            <option value="mint">原版原漆極新（+7%）</option>
+            <option value="good" selected>正常使用無待修（基準）</option>
+            <option value="fair">外觀刮傷／需整理（-14%）</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="clue-box dual-view-box">
+        <div class="dual-view-grid">
+          <div>
+            <div class="stat-label">後方視角特徵</div>
+            <ul class="clue-list" id="resultClues"></ul>
+          </div>
+          <div>
+            <div class="stat-label">側面視角特徵</div>
+            <ul class="clue-list" id="resultSideClues"></ul>
+          </div>
+        </div>
+        <p class="year-tip-note" id="resultYearTip"></p>
+      </div>
+
+      <div class="correct-row" id="correctRow">
+        <label for="manualCarSearch">辨識不準？手動校正車型（支援搜尋）：</label>
+        <input type="search" id="manualCarSearch" class="text-input" placeholder="輸入車型快速篩選（例如 Cefiro、Altis、Civic）">
+        <div class="correct-controls">
+          <select id="manualCarSelect" aria-label="選擇正確車型"></select>
+          <button type="button" class="btn btn-secondary" id="applyCorrectionBtn">套用校正</button>
+        </div>
+      </div>
+
+      <div class="modal-footer result-footer-actions">
+        <button type="button" class="btn btn-danger-outline" id="deleteCarBtn" hidden>從圖鑑刪除</button>
+        <button type="button" class="btn btn-primary" id="doneResultBtn">收入車庫圖鑑</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 設定與測試工具 Modal -->
+  <dialog class="modal" id="settingsDialog" aria-labelledby="settingsTitle">
+    <div class="modal-body settings-modal">
+      <div class="result-top">
+        <h2 class="modal-title" id="settingsTitle">設定與每日測試</h2>
+        <button type="button" class="icon-close" id="closeSettingsBtn" aria-label="關閉設定">關閉</button>
+      </div>
+
+      <div class="settings-section">
+        <label class="field-label" for="apiKeyInput">Gemini API Key（選填，僅存於本機瀏覽器）</label>
+        <input type="password" id="apiKeyInput" class="text-input" placeholder="AIza..." autocomplete="off">
+
+        <label class="field-label" for="aiModelSelect">辨識模型等級</label>
+        <select id="aiModelSelect" class="text-input">
+          <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite（推薦：最快、最穩）</option>
+          <option value="gemini-3.8-flash">gemini-3.8-flash（高階：複雜角度與老車細節）</option>
+        </select>
+
+        <p class="field-help">未填寫時會使用內建台灣車款模擬辨識。填寫後拍照上傳將直接由瀏覽器呼叫所選的 Gemini 視覺模型辨識車型、年份與殘值。</p>
+        <div class="settings-actions">
+          <button type="button" class="btn btn-primary" id="saveApiKeyBtn">儲存金鑰</button>
+          <button type="button" class="btn btn-outline" id="testApiKeyBtn">測試 API 連線</button>
+          <button type="button" class="btn btn-ghost" id="clearApiKeyBtn">清除金鑰</button>
+        </div>
+        <p class="field-help" id="apiTestStatus" aria-live="polite"></p>
+      </div>
+
+      <div class="settings-section settings-divider">
+        <div class="field-label">開發測試工具</div>
+        <p class="field-help">可以一鍵模擬「隔天登入」，確認今日積分歸零、每日任務刷新與連續天數紀錄。</p>
+        <div class="settings-actions">
+          <button type="button" class="btn btn-outline" id="simulateNextDayBtn">模擬跨到隔天</button>
+          <button type="button" class="btn btn-danger-outline" id="resetGameBtn">重置全部紀錄</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- 手機底部遊戲導覽列 -->
+  <nav class="mobile-nav" aria-label="手機快捷導覽">
+    <a href="#stageSection" class="mobile-nav-item">舞台</a>
+    <a href="#mapSection" class="mobile-nav-item">地圖</a>
+    <a href="#dailySection" class="mobile-nav-item">任務</a>
+    <a href="#dexSection" class="mobile-nav-item">圖鑑</a>
+  </nav>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>

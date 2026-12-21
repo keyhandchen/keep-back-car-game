@@ -1,0 +1,26 @@
+{
+  "name": "離它遠一點",
+  "short_name": "離它遠一點",
+  "description": "在車上拍車尾與車側，預估前車殘值、建議保持車距，收集台灣近 40 年圖鑑並每天累積積分。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f3ee",
+  "theme_color": "#d44424",
+  "lang": "zh-Hant",
+  "icons": [
+    {
+      "src": "./assets/icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
