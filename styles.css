@@ -2091,6 +2091,17 @@ label {
 }
 
 @media (max-width: 720px) {
+  .topbar.is-compact .topbar-inner {
+    min-height: 44px;
+    padding-block: 4px;
+  }
+
+  .topbar.is-compact .brand-sub,
+  .topbar.is-compact .topbar-actions,
+  .topbar.is-compact .topbar-reveal {
+    display: none;
+  }
+
   .stats-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

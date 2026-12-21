@@ -2426,6 +2426,29 @@ document.querySelectorAll('.cam-pill').forEach((btn) => {
   });
 });
 
+// 手機往上滑（頁面往下捲動）時，頂部導覽列只保留標題
+const topbarEl = document.querySelector('.topbar');
+if (topbarEl) {
+  let ticking = false;
+  const syncTopbarCompact = () => {
+    ticking = false;
+    const isMobile = window.innerWidth <= 720;
+    const scrolledDown = window.scrollY > 48;
+    topbarEl.classList.toggle('is-compact', isMobile && scrolledDown);
+  };
+  window.addEventListener(
+    'scroll',
+    () => {
+      if (!ticking) {
+        ticking = true;
+        requestAnimationFrame(syncTopbarCompact);
+      }
+    },
+    { passive: true }
+  );
+  window.addEventListener('resize', syncTopbarCompact, { passive: true });
+}
+
 // 初始化
 renderAll();
 window.addEventListener('load', () => {
