@@ -234,33 +234,36 @@
       <div class="dex-grid" id="dexGrid"></div>
     </section>
 
-    <!-- 最近更新紀錄 -->
+    <!-- 最近更新紀錄（可展開／收合） -->
     <section class="section-card changelog-section" id="changelogSection" aria-label="最近更新紀錄">
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">最近更新紀錄</h2>
-          <p class="section-sub">記錄功能調整與資料優化重點。</p>
+      <details class="changelog-details">
+        <summary class="changelog-summary">
+          <div>
+            <h2 class="section-title">最近更新紀錄</h2>
+            <p class="section-sub">最新：2026-12-22（點擊展開／收合）</p>
+          </div>
+          <span class="changelog-toggle-icon" aria-hidden="true"></span>
+        </summary>
+        <div class="changelog-list">
+          <article class="changelog-item">
+            <time class="changelog-date" datetime="2026-12-22">2026-12-22</time>
+            <ul class="changelog-points">
+              <li>辨識結果與圖鑑詳情新增「當年新車參考價」與「保值率」，並隨世代／里程／車況即時重算。</li>
+              <li>地圖新增「衛星 / 街道圖」切換，圖釘彈窗與下方快捷標籤皆附「Google 街景」一鍵連結。</li>
+            </ul>
+          </article>
+          <article class="changelog-item">
+            <time class="changelog-date" datetime="2026-12-21">2026-12-21</time>
+            <ul class="changelog-points">
+              <li>3D 公路動畫中，車價 ≥ 150 萬的前車上方會顯示紅色「離它遠一點」，並依車價放大與加深紅色。</li>
+              <li>地圖改用 Google 繁中街道名稱圖層（隱藏商店／景點／大眾運輸），並開啟電腦滾輪縮放。</li>
+              <li>手機版往上滑時頂部導覽列自動收合，只保留主標題以節省空間。</li>
+              <li>頂部新增「keyhand協作」與「Threads」入口，副標題改為「拍拍車 顧錢包」，圖鑑改為僅顯示已解鎖車款。</li>
+              <li>完成 PWA 正式上線（3D Three.js 動態車模、216 款台灣車型、Google 衛星定位地圖）。</li>
+            </ul>
+          </article>
         </div>
-      </div>
-      <div class="changelog-list">
-        <article class="changelog-item">
-          <time class="changelog-date" datetime="2026-12-22">2026-12-22</time>
-          <ul class="changelog-points">
-            <li>辨識結果與圖鑑詳情新增「當年新車參考價」與「保值率」，並隨世代／里程／車況即時重算。</li>
-            <li>地圖新增「衛星 / 街道圖」切換，圖釘彈窗與下方快捷標籤皆附「Google 街景」一鍵連結。</li>
-          </ul>
-        </article>
-        <article class="changelog-item">
-          <time class="changelog-date" datetime="2026-12-21">2026-12-21</time>
-          <ul class="changelog-points">
-            <li>3D 公路動畫中，車價 ≥ 150 萬的前車上方會顯示紅色「離它遠一點」，並依車價放大與加深紅色。</li>
-            <li>地圖改用 Google 繁中街道名稱圖層（隱藏商店／景點／大眾運輸），並開啟電腦滾輪縮放。</li>
-            <li>手機版往上滑時頂部導覽列自動收合，只保留主標題以節省空間。</li>
-            <li>頂部新增「keyhand協作」與「Threads」入口，副標題改為「拍拍車 顧錢包」，圖鑑改為僅顯示已解鎖車款。</li>
-            <li>完成 PWA 正式上線（3D Three.js 動態車模、216 款台灣車型、Google 衛星定位地圖）。</li>
-          </ul>
-        </article>
-      </div>
+      </details>
     </section>
   </main>
 

@@ -1412,6 +1412,65 @@ label {
   font-size: 12px;
 }
 
+.changelog-details {
+  display: block;
+}
+
+.changelog-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.changelog-summary::-webkit-details-marker {
+  display: none;
+}
+
+.changelog-toggle-icon {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 999px;
+  border: 1px solid var(--line-strong);
+  background: var(--bg);
+  position: relative;
+  transition: transform 0.2s ease, border-color 0.2s ease, background 0.2s ease;
+}
+
+.changelog-toggle-icon::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: 8px;
+  height: 8px;
+  border-right: 2px solid var(--ink-secondary);
+  border-bottom: 2px solid var(--ink-secondary);
+  transform: translate(-50%, -50%) rotate(45deg);
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.changelog-details[open] .changelog-toggle-icon {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.changelog-details[open] .changelog-toggle-icon::before {
+  top: 56%;
+  border-color: var(--accent);
+  transform: translate(-50%, -50%) rotate(-135deg);
+}
+
+.changelog-details[open] .changelog-list {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
 .changelog-list {
   display: flex;
   flex-direction: column;
