@@ -234,56 +234,95 @@ export function initGame3D(container) {
               ? 220
               : 60;
 
-    if (mid < 150 && level !== 'warn' && level !== 'high' && level !== 'danger') {
+    if (mid < 20) {
       warnState.visible = false;
       warnSprite.visible = false;
       return;
     }
 
-    // 依車價平滑放大：150 萬 -> 1.0x、350 萬 -> 1.38x、800 萬 -> 1.9x、2000 萬+ -> 2.45x
+    // 依車價區間決定文案、顏色與字級縮放
+    let labelText = '離它遠一點';
+    let fontSize = 104;
     let factor;
     let fillColor;
+    let strokeColor = 'rgba(255, 255, 255, 0.96)';
+    let strokeWidth = 22;
     let glowColor;
     let pulseAmp;
     let pulseSpeed;
+
     if (mid >= 800) {
+      labelText = '離它遠一點';
       factor = 1.9 + Math.min(0.55, (mid - 800) / 2200);
       fillColor = '#b00018';
       glowColor = 'rgba(204, 0, 24, 0.45)';
       pulseAmp = 0.075;
       pulseSpeed = 0.0085;
     } else if (mid >= 350) {
+      labelText = '離它遠一點';
       factor = 1.38 + ((mid - 350) / 450) * 0.47;
       fillColor = '#d61c1c';
       glowColor = 'rgba(220, 38, 38, 0.32)';
       pulseAmp = 0.05;
       pulseSpeed = 0.006;
-    } else {
+    } else if (mid >= 150) {
+      labelText = '離它遠一點';
       factor = 0.95 + Math.max(0, (mid - 150) / 200) * 0.38;
       fillColor = '#e04838';
       glowColor = 'rgba(224, 72, 56, 0.22)';
       pulseAmp = 0.03;
       pulseSpeed = 0.0042;
+    } else if (mid >= 100) {
+      // 100–149 萬：黃字黑框「離它遠一點」
+      labelText = '離它遠一點';
+      factor = 0.92;
+      fillColor = '#ffd000';
+      strokeColor = 'rgba(20, 20, 20, 0.95)';
+      strokeWidth = 20;
+      glowColor = 'rgba(0, 0, 0, 0.2)';
+      pulseAmp = 0.025;
+      pulseSpeed = 0.0038;
+    } else if (mid >= 50) {
+      // 50–99 萬：黃字黑框「不要離太近」
+      labelText = '不要離太近';
+      factor = 0.88;
+      fillColor = '#ffd000';
+      strokeColor = 'rgba(20, 20, 20, 0.95)';
+      strokeWidth = 20;
+      glowColor = 'rgba(0, 0, 0, 0.18)';
+      pulseAmp = 0.02;
+      pulseSpeed = 0.0034;
+    } else {
+      // 20–49 萬：黃字黑框「有沒有第三人財損」
+      labelText = '有沒有第三人財損';
+      fontSize = 76;
+      factor = 0.98;
+      fillColor = '#ffd000';
+      strokeColor = 'rgba(20, 20, 20, 0.95)';
+      strokeWidth = 18;
+      glowColor = 'rgba(0, 0, 0, 0.16)';
+      pulseAmp = 0.018;
+      pulseSpeed = 0.003;
     }
 
     warnCtx.clearRect(0, 0, warnCanvas.width, warnCanvas.height);
     warnCtx.save();
     warnCtx.textAlign = 'center';
     warnCtx.textBaseline = 'middle';
-    warnCtx.font = '900 108px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+    warnCtx.font = `900 ${fontSize}px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif`;
     warnCtx.lineJoin = 'round';
     warnCtx.miterLimit = 2;
 
-    // 外層柔光陰影提升衛星／天空背景辨識度
+    // 外層柔光陰影提升淺色天空與背景辨識度
     warnCtx.shadowColor = glowColor;
     warnCtx.shadowBlur = 18;
-    warnCtx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
-    warnCtx.lineWidth = 22;
-    warnCtx.strokeText('離它遠一點', warnCanvas.width / 2, warnCanvas.height / 2 + 4);
+    warnCtx.strokeStyle = strokeColor;
+    warnCtx.lineWidth = strokeWidth;
+    warnCtx.strokeText(labelText, warnCanvas.width / 2, warnCanvas.height / 2 + 4);
 
     warnCtx.shadowBlur = 0;
     warnCtx.fillStyle = fillColor;
-    warnCtx.fillText('離它遠一點', warnCanvas.width / 2, warnCanvas.height / 2 + 4);
+    warnCtx.fillText(labelText, warnCanvas.width / 2, warnCanvas.height / 2 + 4);
     warnCtx.restore();
     warnTex.needsUpdate = true;
 

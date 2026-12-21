@@ -493,7 +493,7 @@ function openCropDialog(file) {
         }
       }
 
-      function renderExport(outW = 896, quality = 0.80, applyMask = false) {
+      function renderExport(outW = 640, quality = 0.72, applyMask = false) {
         const outH = Math.round((outW * canvas.height) / canvas.width);
         const out = document.createElement('canvas');
         out.width = outW;
@@ -575,15 +575,15 @@ function openCropDialog(file) {
       const onSkip = async () => {
         cleanup();
         try {
-          const clean = await compressImageFile(file, 896, 0.82);
+          const clean = await compressImageFile(file, 640, 0.72);
           resolve({ aiUrl: clean, storedUrl: renderExport(560, 0.74, true) });
         } catch {
           resolve(null);
         }
       };
       const onConfirm = () => {
-        // AI 辨識用清楚的 896px 原框圖，存進圖鑑的則套用「車牌隱私遮蔽」
-        const aiUrl = renderExport(896, 0.80, false);
+        // AI 辨識用 640px 快速清晰圖（縮小約一半傳輸與解碼時間），存圖鑑的套用車牌遮蔽
+        const aiUrl = renderExport(640, 0.72, false);
         const storedUrl = renderExport(560, 0.74, true);
         cleanup();
         resolve({ aiUrl, storedUrl });
@@ -655,13 +655,19 @@ function extractJsonFromText(raw) {
 
 async function callGeminiOnce(modelName, parts, apiKey, useFastThinking = true, retriesLeft = 1) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+  const noThinkKey = `cartail_no_think_${modelName}`;
+  const skipThink = localStorage.getItem(noThinkKey) === '1';
   const genConfig = {
     temperature: 0.1,
-    maxOutputTokens: 1024,
+    maxOutputTokens: 384,
     responseMimeType: 'application/json',
   };
-  // 關閉冗長 thinking 推理，讓車尾 OCR + JSON 回覆快 2–4 倍
-  if (useFastThinking && (modelName.includes('3.8') || modelName.includes('3.5') || modelName.includes('2.5'))) {
+  // 關閉冗長 thinking 推理，讓車尾 OCR + JSON 回覆快 2–4 倍（若該模型不支援則記住，避免每次多浪費一次 400 往返）
+  if (
+    useFastThinking &&
+    !skipThink &&
+    (modelName.includes('3.8') || modelName.includes('3.5') || modelName.includes('2.5'))
+  ) {
     genConfig.thinkingConfig = { thinkingBudget: 0 };
   }
 
@@ -675,8 +681,13 @@ async function callGeminiOnce(modelName, parts, apiKey, useFastThinking = true, 
   });
 
   if (!res.ok) {
-    // 若特定模型不支援 thinkingConfig 回傳 400，自動移除重試一次
+    // 若特定模型不支援 thinkingConfig 回傳 400，記住後自動移除重試一次
     if (res.status === 400 && genConfig.thinkingConfig) {
+      try {
+        localStorage.setItem(noThinkKey, '1');
+      } catch {
+        // ignore storage errors
+      }
       return callGeminiOnce(modelName, parts, apiKey, false, retriesLeft);
     }
     // 遇到 503 暫時壅塞或 429 限流時，自動等 0.9 秒重試一次
@@ -721,7 +732,7 @@ async function callGeminiOnce(modelName, parts, apiKey, useFastThinking = true, 
  * 在指定 Data URL 圖片上，依據 AI 偵測的正規化座標 [ymin, xmin, ymax, xmax] (0-1000)
  * 進行精準車牌馬賽克打碼（外擴安全邊距確保不漏字）
  */
-function applyPlateBoxMaskToDataUrl(dataUrl, plateBox) {
+function applyPlateBoxMaskToDataUrl(dataUrl, plateBox, outMaxW = 560, quality = 0.78) {
   if (!dataUrl || !Array.isArray(plateBox) || plateBox.length !== 4) {
     return Promise.resolve(dataUrl);
   }
@@ -736,11 +747,13 @@ function applyPlateBoxMaskToDataUrl(dataUrl, plateBox) {
 
   return loadImageElement(dataUrl)
     .then((img) => {
+      // 單次 Canvas 完成縮圖＋高強度車牌馬賽克，省去二次解碼／編碼延遲
+      const scale = outMaxW > 0 && img.width > outMaxW ? outMaxW / img.width : 1;
       const c = document.createElement('canvas');
-      c.width = img.width;
-      c.height = img.height;
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
       const ctx = c.getContext('2d');
-      ctx.drawImage(img, 0, 0);
+      ctx.drawImage(img, 0, 0, c.width, c.height);
 
       // 外擴安全邊距（上下左右多包 18%）避免斜拍邊角露出
       const boxW = ((xmax - xmin) / 1000) * c.width;
@@ -771,20 +784,61 @@ function applyPlateBoxMaskToDataUrl(dataUrl, plateBox) {
       ctx.textBaseline = 'middle';
       ctx.fillText('車牌已遮蔽', x + w / 2, y + h / 2);
 
-      return c.toDataURL('image/jpeg', 0.8);
+      return c.toDataURL('image/jpeg', quality);
     })
     .catch(() => dataUrl);
 }
 
-// 選填 Gemini API Key 時呼叫真實多模態辨識（支援 1 或 2 張角度照片，含自動模型備援與車牌精準定位）
+function normalizeCarText(s) {
+  return String(s || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\u4e00-\u9fff]+/g, '');
+}
+
+function parseYearMid(text) {
+  const nums = String(text || '').match(/\d{4}/g);
+  if (!nums || !nums.length) return null;
+  if (nums.length >= 2) return (Number(nums[0]) + Number(nums[nums.length - 1])) / 2;
+  return Number(nums[0]);
+}
+
+function findCatalogMatch(brand, model, yearRange) {
+  const nb = normalizeCarText(brand);
+  const nm = normalizeCarText(model);
+  if (!nm) return null;
+  const targetYear = parseYearMid(yearRange);
+
+  let best = null;
+  let bestScore = -1;
+  for (const c of CAR_CATALOG) {
+    const cb = normalizeCarText(c.brand);
+    const cm = normalizeCarText(c.model);
+    let score = 0;
+    if (cm === nm) score += 60;
+    else if (cm.includes(nm) || nm.includes(cm)) score += 38;
+    else continue;
+
+    if (nb && (cb === nb || cb.includes(nb) || nb.includes(cb))) score += 30;
+    const cy = parseYearMid(c.yearRange);
+    if (targetYear !== null && cy !== null) {
+      const diff = Math.abs(targetYear - cy);
+      score += Math.max(0, 15 - diff);
+    }
+    if (score > bestScore) {
+      bestScore = score;
+      best = c;
+    }
+  }
+  return bestScore >= 60 ? best : null;
+}
+
+// 選填 Gemini API Key 時呼叫真實多模態辨識（支援 1 或 2 張角度照片，極簡 Prompt + 本機高速圖鑑比對）
 async function recognizeWithGemini(dataUrls, apiKey) {
   const urls = Array.isArray(dataUrls) ? dataUrls : [dataUrls];
-  const compactCatalog = CAR_CATALOG.map((c) => `${c.id}`).join(',');
   const prompt = [
-    '你是台灣汽車(含老車與EV)辨識專家。先讀出廠徽/銘牌/副標文字，再看尾燈、有無排氣管與車側比例，並同時標出車牌位置 plateBox:[ymin,xmin,ymax,xmax]（0到1000整數，沒看到車牌填null）。回傳純JSON：',
-    '{"brand":"","model":"","generation":"","yearRange":"2019–2024","rarity":"N|R|SR|SSR","powertrain":"ice|ev","minWan":50,"maxWan":68,"confidence":85,"clues":["特徵1","特徵2"],"plateBox":[ymin,xmin,ymax,xmax],"catalogMatchId":"符合清單填id否則null","altCandidateIds":["id1","id2"]}',
-    '清楚看到銘牌文字必須以文字為準；無性能徽章勿猜性能版。估價單位為萬元TWD。',
-    `id清單:${compactCatalog}`,
+    '你是台灣汽車(含老車與EV)辨識專家。先讀廠徽/銘牌文字，再看尾燈/排氣管/車側比例，並標出車牌 plateBox:[ymin,xmin,ymax,xmax]（0-1000整數，無則null）。只回傳純JSON：',
+    '{"brand":"","model":"","generation":"","yearRange":"2019–2024","rarity":"N|R|SR|SSR","powertrain":"ice|ev","minWan":50,"maxWan":68,"confidence":85,"clues":["特徵1","特徵2"],"plateBox":[ymin,xmin,ymax,xmax]}',
+    '銘牌文字優先；無性能徽章勿猜性能版；估價單位萬元TWD。',
   ].join('\n');
 
   const imageParts = urls.map((u) => {
@@ -825,11 +879,9 @@ async function recognizeWithGemini(dataUrls, apiKey) {
   const confidence = Math.max(25, Math.min(98, Number(parsed.confidence) || 72));
 
   let mainCar = null;
-  if (parsed.catalogMatchId) {
-    const matched = CAR_CATALOG.find((c) => c.id === parsed.catalogMatchId);
-    if (matched) {
-      mainCar = { ...matched, clues: parsed.clues?.length ? parsed.clues : matched.clues };
-    }
+  const matched = findCatalogMatch(parsed.brand, parsed.model, parsed.yearRange);
+  if (matched) {
+    mainCar = { ...matched, clues: parsed.clues?.length ? parsed.clues : matched.clues };
   }
 
   if (!mainCar) {
@@ -906,11 +958,18 @@ async function runScanFlow({ isDemo = false, file = null }) {
   }
 
   el.scanPreviewImg.src = previewUrl;
-  el.scanStatusText.textContent = getApiKey() && !isDemo
-    ? '正在透過 Gemini Vision 辨識車尾與估算台灣行情…'
-    : '比對尾燈光條、廠徽比例與改款世代…';
+  const scanStart = performance.now();
+  const baseScanMsg =
+    getApiKey() && !isDemo
+      ? `正在透過 ${getAiModel()} 辨識車尾…`
+      : '比對尾燈光條、廠徽比例與改款世代…';
+  el.scanStatusText.textContent = baseScanMsg;
 
   el.scanDialog.showModal();
+  const timerId = setInterval(() => {
+    const sec = ((performance.now() - scanStart) / 1000).toFixed(1);
+    el.scanStatusText.textContent = `${baseScanMsg}（${sec}s）`;
+  }, 150);
 
   let usedFallback = false;
   let apiErrorMsg = '';
@@ -932,7 +991,7 @@ async function runScanFlow({ isDemo = false, file = null }) {
       candidates = [];
     }
   } else {
-    await new Promise((r) => setTimeout(r, 950));
+    await new Promise((r) => setTimeout(r, 220));
     if (!pickedCar) {
       usedSimulationForUpload = !isDemo;
       pickedCar = pickSimulatedCar();
@@ -941,23 +1000,22 @@ async function runScanFlow({ isDemo = false, file = null }) {
     }
   }
 
+  clearInterval(timerId);
+  const elapsedSec = ((performance.now() - scanStart) / 1000).toFixed(1);
   el.scanDialog.close();
 
   if (usedFallback) {
     showToast(`AI API 呼叫失敗：${apiErrorMsg}`);
+  } else if (!isDemo && uploadedDataUrl && getApiKey()) {
+    showToast(`辨識完成（${elapsedSec} 秒）`);
   }
 
   let finalPhoto = storedThumbUrl || uploadedDataUrl || buildTailIllustration(pickedCar, false);
   let plateAutoMasked = false;
 
-  // 若 AI 成功精準偵測到車牌座標 plateBox，直接在真實車牌位置重新高強度打碼！
+  // 若 AI 成功精準偵測到車牌座標 plateBox，單次 Canvas 完成縮圖＋高強度打碼！
   if (!isDemo && uploadedDataUrl && detectedPlateBox) {
-    const precisionMasked = await applyPlateBoxMaskToDataUrl(uploadedDataUrl, detectedPlateBox);
-    try {
-      finalPhoto = await downscaleDataUrl(precisionMasked, 560, 0.78);
-    } catch {
-      finalPhoto = precisionMasked;
-    }
+    finalPhoto = await applyPlateBoxMaskToDataUrl(uploadedDataUrl, detectedPlateBox, 560, 0.78);
     plateAutoMasked = true;
   }
 
