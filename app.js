@@ -15,6 +15,7 @@ import {
   checkRouteBonus,
   getCarGenerations,
   getDualViewAnalysis,
+  getOriginalNewCarPriceRange,
   getSafeDistanceAdvice,
 } from './data.js';
 import {
@@ -237,6 +238,7 @@ const el = {
   toggleMapFullscreenBtn: document.getElementById('toggleMapFullscreenBtn'),
   mapSection: document.getElementById('mapSection'),
   mapRangeBar: document.getElementById('mapRangeBar'),
+  mapLayerBar: document.getElementById('mapLayerBar'),
   mapCountBadge: document.getElementById('mapCountBadge'),
   streetMap: document.getElementById('streetMap'),
   mapEmptyHint: document.getElementById('mapEmptyHint'),
@@ -307,6 +309,7 @@ const el = {
   resultTitle: document.getElementById('resultTitle'),
   resultMeta: document.getElementById('resultMeta'),
   resultPriceRange: document.getElementById('resultPriceRange'),
+  resultNewPriceRange: document.getElementById('resultNewPriceRange'),
   resultTradeInRange: document.getElementById('resultTradeInRange'),
   distanceBanner: document.getElementById('distanceBanner'),
   distanceBadge: document.getElementById('distanceBadge'),
@@ -1378,10 +1381,20 @@ function updateResultPricePreview() {
   const condition = el.conditionSelect.value;
   const { low, high, text } = formatWanRange(car, mileage, condition, genKey);
   el.resultPriceRange.textContent = text;
+  const gens = getCarGenerations(car);
+  const pickedGen = (genKey && gens.find((g) => g.key === genKey)) || gens[gens.length - 1];
+  if (el.resultNewPriceRange) {
+    const newRange = getOriginalNewCarPriceRange(car, pickedGen);
+    const curMid = (low + high) / 2;
+    const newMid = (newRange.low + newRange.high) / 2;
+    const pct = newMid > 0 ? Math.round((curMid / newMid) * 100) : 0;
+    const labelPrefix = newRange.isCurated ? '當年新車參考價' : '當年新車價（估）';
+    const pctNote = pct > 0 && pct <= 150 ? ` · 保值約 ${pct}%` : '';
+    el.resultNewPriceRange.textContent = `${labelPrefix} NT$ ${newRange.low}–${newRange.high} 萬${pctNote}`;
+  }
   const tradeLow = Math.max(2, Math.round(low * 0.85));
   const tradeHigh = Math.max(tradeLow + 1, Math.round(high * 0.87));
   if (el.resultTradeInRange) {
-    const gens = getCarGenerations(car);
     const minAll = Math.min(...gens.map((g) => g.minWan));
     const maxAll = Math.max(...gens.map((g) => g.maxWan));
     const spreadNote = gens.length > 1 ? ` · 全世代價差 ${minAll}–${maxAll} 萬` : '';
@@ -1504,7 +1517,27 @@ function renderBrandOptions() {
 
 let leafletMap = null;
 let leafletMarkers = [];
+let leafletTileLayers = null;
 let currentMapRange = 'today'; // 'today' | 'all'
+let currentMapLayer = 'satellite'; // 'satellite' | 'roadmap'
+
+function getGoogleStreetViewUrl(lat, lng) {
+  return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(lat)},${encodeURIComponent(lng)}`;
+}
+
+function applyMapLayer() {
+  if (!leafletMap || !leafletTileLayers) return;
+  const { satellite, labels, roadmap } = leafletTileLayers;
+  if (currentMapLayer === 'roadmap') {
+    if (leafletMap.hasLayer(satellite)) leafletMap.removeLayer(satellite);
+    if (leafletMap.hasLayer(labels)) leafletMap.removeLayer(labels);
+    if (!leafletMap.hasLayer(roadmap)) roadmap.addTo(leafletMap);
+  } else {
+    if (leafletMap.hasLayer(roadmap)) leafletMap.removeLayer(roadmap);
+    if (!leafletMap.hasLayer(satellite)) satellite.addTo(leafletMap);
+    if (!leafletMap.hasLayer(labels)) labels.addTo(leafletMap);
+  }
+}
 
 function ensureLeafletMap() {
   if (leafletMap || !el.streetMap || typeof window.L === 'undefined') return leafletMap;
@@ -1513,22 +1546,36 @@ function ensureLeafletMap() {
     zoom: 13,
     scrollWheelZoom: true,
   });
-  // 底層：Google 純淨衛星圖（無商店、無景點、無大眾運輸路線）
-  window.L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
+
+  // 底層 1：Google 純淨衛星圖（無商店、無景點、無大眾運輸路線）
+  const satellite = window.L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
     subdomains: ['0', '1', '2', '3'],
     attribution: '&copy; Google Maps',
     maxZoom: 20,
-  }).addTo(leafletMap);
+  });
 
   // 頂層：Google 透明街道名稱與路網圖層（隱藏商店／景點 s.t:2 與大眾運輸 s.t:4，保留繁體中文街名）
-  window.L.tileLayer(
+  const labels = window.L.tileLayer(
     'https://mt{s}.google.com/vt/lyrs=h&hl=zh-TW&apistyle=s.t%3A2%7Cp.v%3Aoff%2Cs.t%3A4%7Cp.v%3Aoff&x={x}&y={y}&z={z}',
     {
       subdomains: ['0', '1', '2', '3'],
       maxZoom: 20,
       opacity: 0.95,
     }
-  ).addTo(leafletMap);
+  );
+
+  // 底層 2：Google 純淨街道平面圖（隱藏商店／景點與大眾運輸，保留繁體中文街名）
+  const roadmap = window.L.tileLayer(
+    'https://mt{s}.google.com/vt/lyrs=m&hl=zh-TW&apistyle=s.t%3A2%7Cp.v%3Aoff%2Cs.t%3A4%7Cp.v%3Aoff&x={x}&y={y}&z={z}',
+    {
+      subdomains: ['0', '1', '2', '3'],
+      attribution: '&copy; Google Maps',
+      maxZoom: 20,
+    }
+  );
+
+  leafletTileLayers = { satellite, labels, roadmap };
+  applyMapLayer();
   return leafletMap;
 }
 
@@ -1597,10 +1644,13 @@ function renderCaptureMap() {
         : '尚未有含定位紀錄的拍攝點。開啟定位後拍車，每個點都會顯示在 Google 衛星圖上。';
   }
 
-  // 下方快捷晶片清單
+  // 下方快捷晶片清單（附一鍵開啟 Google 街景圖）
   if (el.mapRecentList) {
     el.mapRecentList.innerHTML = '';
     for (const pt of pinned) {
+      const wrap = document.createElement('div');
+      wrap.className = 'map-pin-chip-wrap';
+
       const chip = document.createElement('button');
       chip.type = 'button';
       chip.className = 'map-pin-chip';
@@ -1610,17 +1660,25 @@ function renderCaptureMap() {
         if (leafletMap) {
           leafletMap.setView([pt.coords.lat, pt.coords.lng], 17);
         }
-        const entry = state.garage[pt.car.id];
-        activeCarContext = {
-          car: pt.car,
-          isNew: false,
-          photoDataUrl: entry?.photoDataUrl,
-          receipt: null,
-          allowManualCorrection: true,
-        };
-        openResultModal(activeCarContext);
+        const matched = leafletMarkers.find(
+          (m) =>
+            Math.abs(m.getLatLng().lat - pt.coords.lat) < 1e-6 &&
+            Math.abs(m.getLatLng().lng - pt.coords.lng) < 1e-6
+        );
+        if (matched) matched.openPopup();
       });
-      el.mapRecentList.appendChild(chip);
+
+      const svLink = document.createElement('a');
+      svLink.className = 'map-streetview-link';
+      svLink.href = getGoogleStreetViewUrl(pt.coords.lat, pt.coords.lng);
+      svLink.target = '_blank';
+      svLink.rel = 'noopener noreferrer';
+      svLink.textContent = '街景';
+      svLink.title = `開啟 ${pt.placeName} 的 Google 街景`;
+
+      wrap.appendChild(chip);
+      wrap.appendChild(svLink);
+      el.mapRecentList.appendChild(wrap);
     }
   }
 
@@ -1637,10 +1695,26 @@ function renderCaptureMap() {
     const { lat, lng } = pt.coords;
     const marker = window.L.marker([lat, lng]).addTo(map);
     const timeTxt = pt.time ? ` ${pt.time}` : '';
-    marker.bindPopup(
-      `<strong>${pt.car.brand} ${pt.car.model}</strong><br>${pt.date}${timeTxt}<br>${pt.placeName}<br>估價約 NT$ ${pt.priceMid} 萬`
-    );
-    marker.on('click', () => {
+
+    const popupEl = document.createElement('div');
+    const titleEl = document.createElement('strong');
+    titleEl.textContent = `${pt.car.brand} ${pt.car.model}`;
+    popupEl.appendChild(titleEl);
+    popupEl.appendChild(document.createElement('br'));
+    popupEl.appendChild(document.createTextNode(`${pt.date}${timeTxt}`));
+    popupEl.appendChild(document.createElement('br'));
+    popupEl.appendChild(document.createTextNode(pt.placeName || '未標註街道'));
+    popupEl.appendChild(document.createElement('br'));
+    popupEl.appendChild(document.createTextNode(`估價約 NT$ ${pt.priceMid} 萬`));
+
+    const actionsEl = document.createElement('div');
+    actionsEl.className = 'map-popup-actions';
+
+    const openDexBtn = document.createElement('button');
+    openDexBtn.type = 'button';
+    openDexBtn.className = 'map-popup-btn is-primary';
+    openDexBtn.textContent = '看圖鑑';
+    openDexBtn.addEventListener('click', () => {
       const entry = state.garage[pt.car.id];
       activeCarContext = {
         car: pt.car,
@@ -1651,6 +1725,19 @@ function renderCaptureMap() {
       };
       openResultModal(activeCarContext);
     });
+
+    const svBtn = document.createElement('a');
+    svBtn.className = 'map-popup-btn';
+    svBtn.href = getGoogleStreetViewUrl(lat, lng);
+    svBtn.target = '_blank';
+    svBtn.rel = 'noopener noreferrer';
+    svBtn.textContent = 'Google 街景';
+
+    actionsEl.appendChild(openDexBtn);
+    actionsEl.appendChild(svBtn);
+    popupEl.appendChild(actionsEl);
+
+    marker.bindPopup(popupEl);
     leafletMarkers.push(marker);
     bounds.push([lat, lng]);
   }
@@ -2028,6 +2115,19 @@ function calcDistanceKm(lat1, lng1, lat2, lng2) {
 }
 
 let lastUserCoords = null;
+
+if (el.mapLayerBar) {
+  el.mapLayerBar.addEventListener('click', (e) => {
+    const btn = e.target.closest('button[data-map-layer]');
+    if (!btn) return;
+    currentMapLayer = btn.dataset.mapLayer === 'roadmap' ? 'roadmap' : 'satellite';
+    for (const pill of el.mapLayerBar.querySelectorAll('.cam-pill')) {
+      pill.classList.toggle('is-active', pill === btn);
+    }
+    ensureLeafletMap();
+    applyMapLayer();
+  });
+}
 
 if (el.mapRangeBar) {
   el.mapRangeBar.addEventListener('click', (e) => {

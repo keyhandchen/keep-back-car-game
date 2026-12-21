@@ -4063,6 +4063,122 @@ export function getCarGenerations(car) {
 }
 
 /**
+ * 台灣常見車款上市新車價參考區間（萬元，涵蓋主流入門至頂規）
+ * 未列入的車款／年式會依車齡、品牌保值率與級距自動反推估算
+ */
+const NEW_CAR_PRICE_DB = {
+  'toyota-altis-12': [70, 93],
+  'toyota-corolla-cross': [79, 102],
+  'toyota-rav4-5': [95, 138],
+  'toyota-yaris-cross': [71, 82],
+  'toyota-camry-8': [96, 140],
+  'toyota-sienta': [69, 93],
+  'toyota-alphard-40': [315, 340],
+  'toyota-gr-yaris': [179, 205],
+  'toyota-town-ace': [50, 62],
+  'honda-crv-6': [106, 128],
+  'honda-hrv-3': [82, 95],
+  'honda-civic-11': [139, 150],
+  'honda-fit-4': [75, 87],
+  'nissan-kicks': [80, 86],
+  'nissan-xtrail': [105, 152],
+  'nissan-sentra': [74, 88],
+  'nissan-cefiro-a32': [80, 118],
+  'nissan-gtr-r35': [600, 680],
+  'mazda-cx5': [108, 149],
+  'mazda-3-4': [80, 102],
+  'mazda-cx30': [84, 112],
+  'mazda-cx60': [119, 172],
+  'mazda-mx5': [135, 159],
+  'cmc-delica': [55, 79],
+  'mitsubishi-eclipse-cross': [108, 132],
+  'cmc-veryca': [48, 63],
+  'ford-focus-45': [80, 106],
+  'ford-kuga-35': [95, 130],
+  'ford-ranger': [105, 159],
+  'hyundai-tucson-l': [99, 136],
+  'hyundai-custin': [133, 147],
+  'hyundai-venue': [66, 77],
+  'kia-sportage-5': [115, 139],
+  'kia-ev6': [167, 220],
+  'luxgen-n7': [100, 150],
+  'lexus-nx200': [171, 200],
+  'lexus-rx350': [245, 360],
+  'lexus-ux': [143, 190],
+  'lexus-es200': [177, 200],
+  'lexus-lm': [429, 595],
+  'tesla-model-3': [160, 240],
+  'tesla-model-y': [173, 238],
+  'vw-golf-gti-8': [173, 185],
+  'vw-tiguan': [119, 217],
+  'skoda-kodiaq': [134, 180],
+  'skoda-octavia': [100, 162],
+};
+
+function parseRefYear(text, fallback = 2022) {
+  const nums = (text || '').match(/\d{4}/g);
+  if (!nums || !nums.length) return fallback;
+  if (nums.length >= 2) return Math.round((Number(nums[0]) + Number(nums[nums.length - 1])) / 2);
+  return Number(nums[0]);
+}
+
+/**
+ * 取得所選世代／年式的「參考當年新車價」區間（萬元）
+ */
+export function getOriginalNewCarPriceRange(car, pickedGen = null) {
+  if (!car) return { low: 70, high: 90, isCurated: false };
+
+  const curLow = pickedGen?.minWan ?? car.minWan ?? 50;
+  const curHigh = pickedGen?.maxWan ?? car.maxWan ?? 70;
+  const curMid = (curLow + curHigh) / 2;
+
+  const curated = NEW_CAR_PRICE_DB[car.id];
+  if (curated) {
+    // 若該世代本身是極早期或跨世代版本，若當前殘值高於參考表（例如特仕／稀有升值），做合理保護
+    const low = Math.round(curated[0]);
+    const high = Math.max(low + 2, Math.round(curated[1]));
+    return { low, high, isCurated: true };
+  }
+
+  // Fallback：依車齡、品牌與稀有度推估台灣市場保值率，反推當年新車價
+  const refYear = parseRefYear(pickedGen?.label || car.yearRange, 2022);
+  const age = Math.max(0, 2026 - refYear);
+
+  const highHoldBrands = new Set(['Toyota', 'Lexus', 'Porsche', 'Ferrari', 'Lamborghini', 'McLaren', 'Bugatti', 'Pagani', 'Rolls-Royce', 'Bentley', 'Suzuki', 'Subaru', 'Honda']);
+  const luxuryEuroBrands = new Set(['BMW', 'Mercedes-Benz', 'Audi', 'Volvo', 'Land Rover', 'Jaguar', 'Maserati', 'Alfa Romeo', 'Volkswagen', 'Škoda', 'Peugeot', 'Citroën', 'MINI', 'Opel']);
+  const isRareOrSuper = car.rarity === 'SSR' || curMid >= 500;
+  const isEv = Boolean(car.isEv) || /EV|Model |Taycan|EQ|i4|iX|Ioniq|ID\./i.test(`${car.model}`);
+
+  let retention;
+  if (isRareOrSuper && age <= 2) {
+    retention = 0.94;
+  } else if (isRareOrSuper) {
+    retention = Math.max(0.45, Math.pow(0.955, age));
+  } else if (highHoldBrands.has(car.brand)) {
+    retention = Math.max(0.11, 0.88 * Math.pow(0.895, age));
+  } else if (isEv) {
+    retention = Math.max(0.1, 0.82 * Math.pow(0.84, age));
+  } else if (luxuryEuroBrands.has(car.brand)) {
+    retention = Math.max(0.08, 0.82 * Math.pow(0.855, age));
+  } else {
+    retention = Math.max(0.09, 0.84 * Math.pow(0.87, age));
+  }
+
+  let estLow = curLow / retention;
+  let estHigh = curHigh / retention;
+
+  // 老車殘值貼底時（如 25 年前國產車僅剩 3–8 萬），給予合理上市底價保護
+  if (age >= 15 && estHigh < 55) {
+    estLow = Math.max(estLow, 55);
+    estHigh = Math.max(estHigh, 85);
+  }
+
+  const low = Math.max(curLow, Math.round(estLow));
+  const high = Math.max(low + 5, Math.round(estHigh));
+  return { low, high, isCurated: false };
+}
+
+/**
  * 產生簡潔、俐落的幾何車尾插畫 SVG Data URL（供示範與無外部圖檔的圖鑑卡片使用）
  */
 export function buildTailIllustration(car, locked = false) {

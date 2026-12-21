@@ -149,6 +149,10 @@
           <p class="section-sub">拍車時自動記錄當下 GPS 位置（已自動遮蔽車牌），點擊地圖圖釘可直接開啟對應車款圖鑑。</p>
         </div>
         <div class="route-head-actions">
+          <div class="stage-cam-switch" role="group" aria-label="地圖圖層切換" id="mapLayerBar">
+            <button type="button" class="cam-pill is-active" data-map-layer="satellite">衛星</button>
+            <button type="button" class="cam-pill" data-map-layer="roadmap">街道圖</button>
+          </div>
           <div class="stage-cam-switch" role="group" aria-label="地圖範圍切換" id="mapRangeBar">
             <button type="button" class="cam-pill is-active" data-map-range="today">今日</button>
             <button type="button" class="cam-pill" data-map-range="all">全部</button>
@@ -369,6 +373,7 @@
         <div class="result-price">
           <span class="stat-label">市場成交／重置行情</span>
           <strong id="resultPriceRange">NT$ 44–62 萬</strong>
+          <span class="new-price-sub" id="resultNewPriceRange">參考當年新車價 NT$ 70–93 萬</span>
           <span class="tradein-sub" id="resultTradeInRange">參考車商收購約 NT$ 38–53 萬</span>
         </div>
       </div>
