@@ -493,7 +493,7 @@ function openCropDialog(file) {
         }
       }
 
-      function renderExport(outW = 640, quality = 0.72, applyMask = false) {
+      function renderExport(outW = 512, quality = 0.68, applyMask = false) {
         const outH = Math.round((outW * canvas.height) / canvas.width);
         const out = document.createElement('canvas');
         out.width = outW;
@@ -575,15 +575,15 @@ function openCropDialog(file) {
       const onSkip = async () => {
         cleanup();
         try {
-          const clean = await compressImageFile(file, 640, 0.72);
+          const clean = await compressImageFile(file, 512, 0.68);
           resolve({ aiUrl: clean, storedUrl: renderExport(560, 0.74, true) });
         } catch {
           resolve(null);
         }
       };
       const onConfirm = () => {
-        // AI 辨識用 640px 快速清晰圖（縮小約一半傳輸與解碼時間），存圖鑑的套用車牌遮蔽
-        const aiUrl = renderExport(640, 0.72, false);
+        // AI 辨識用 512px 極速壓縮圖（約 25–40KB，大幅縮短 4G/5G 上傳與視覺編碼時間）
+        const aiUrl = renderExport(512, 0.68, false);
         const storedUrl = renderExport(560, 0.74, true);
         cleanup();
         resolve({ aiUrl, storedUrl });
@@ -653,16 +653,16 @@ function extractJsonFromText(raw) {
   return JSON.parse(cleaned.slice(start, end + 1));
 }
 
-async function callGeminiOnce(modelName, parts, apiKey, useFastThinking = true, retriesLeft = 1) {
+async function callGeminiOnce(modelName, parts, apiKey, useFastThinking = true, timeoutMs = 4500) {
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(apiKey)}`;
   const noThinkKey = `cartail_no_think_${modelName}`;
   const skipThink = localStorage.getItem(noThinkKey) === '1';
   const genConfig = {
     temperature: 0.1,
-    maxOutputTokens: 384,
+    maxOutputTokens: 160,
     responseMimeType: 'application/json',
   };
-  // 關閉冗長 thinking 推理，讓車尾 OCR + JSON 回覆快 2–4 倍（若該模型不支援則記住，避免每次多浪費一次 400 往返）
+  // 關閉冗長 thinking 推理，讓車尾 OCR + 極短 JSON 回覆壓在 5 秒內
   if (
     useFastThinking &&
     !skipThink &&
@@ -671,14 +671,30 @@ async function callGeminiOnce(modelName, parts, apiKey, useFastThinking = true, 
     genConfig.thinkingConfig = { thinkingBudget: 0 };
   }
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ parts }],
-      generationConfig: genConfig,
-    }),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res;
+  try {
+    res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: controller.signal,
+      body: JSON.stringify({
+        contents: [{ parts }],
+        generationConfig: genConfig,
+      }),
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError') {
+      const timeoutErr = new Error(`辨識超過 ${(timeoutMs / 1000).toFixed(1)} 秒逾時，請重試或手動選車`);
+      timeoutErr.status = 408;
+      timeoutErr.isTimeout = true;
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
 
   if (!res.ok) {
     // 若特定模型不支援 thinkingConfig 回傳 400，記住後自動移除重試一次
@@ -688,12 +704,7 @@ async function callGeminiOnce(modelName, parts, apiKey, useFastThinking = true, 
       } catch {
         // ignore storage errors
       }
-      return callGeminiOnce(modelName, parts, apiKey, false, retriesLeft);
-    }
-    // 遇到 503 暫時壅塞或 429 限流時，自動等 0.9 秒重試一次
-    if ((res.status === 503 || res.status === 429) && retriesLeft > 0) {
-      await new Promise((r) => setTimeout(r, 900));
-      return callGeminiOnce(modelName, parts, apiKey, useFastThinking, retriesLeft - 1);
+      return callGeminiOnce(modelName, parts, apiKey, false, timeoutMs);
     }
     let detail = '';
     try {
@@ -832,14 +843,11 @@ function findCatalogMatch(brand, model, yearRange) {
   return bestScore >= 60 ? best : null;
 }
 
-// 選填 Gemini API Key 時呼叫真實多模態辨識（支援 1 或 2 張角度照片，極簡 Prompt + 本機高速圖鑑比對）
+// 選填 Gemini API Key 時呼叫真實多模態辨識（極速 5 秒模式：短 JSON Key + 4.5s 逾時 + 本機圖鑑補齊特徵）
 async function recognizeWithGemini(dataUrls, apiKey) {
   const urls = Array.isArray(dataUrls) ? dataUrls : [dataUrls];
-  const prompt = [
-    '你是台灣汽車(含老車與EV)辨識專家。先讀廠徽/銘牌文字，再看尾燈/排氣管/車側比例，並標出車牌 plateBox:[ymin,xmin,ymax,xmax]（0-1000整數，無則null）。只回傳純JSON：',
-    '{"brand":"","model":"","generation":"","yearRange":"2019–2024","rarity":"N|R|SR|SSR","powertrain":"ice|ev","minWan":50,"maxWan":68,"confidence":85,"clues":["特徵1","特徵2"],"plateBox":[ymin,xmin,ymax,xmax]}',
-    '銘牌文字優先；無性能徽章勿猜性能版；估價單位萬元TWD。',
-  ].join('\n');
+  const prompt =
+    '台灣汽車辨識(銘牌優先，無性能徽章勿猜性能版)。只回純JSON，b=品牌,m=車型,g=世代,y=年份區間,r=N|R|SR|SSR,w=[最低萬,最高萬],c=信心25-98,p=車牌[ymin,xmin,ymax,xmax]0-1000整數(無則null)：{"b":"","m":"","g":"","y":"2019-2024","r":"N","w":[50,68],"c":85,"p":[0,0,0,0]}';
 
   const imageParts = urls.map((u) => {
     const mimeMatch = u.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
@@ -851,13 +859,17 @@ async function recognizeWithGemini(dataUrls, apiKey) {
   const parts = [{ text: prompt }, ...imageParts];
 
   const preferred = getAiModel();
-  const candidatesOrder = [...new Set([preferred, 'gemini-3.5-flash-lite', 'gemini-3.8-flash'])];
+  // 只在 404（模型下架）時自動降級到備援；超時／503 直接快速結束避免拖過 5 秒
+  const candidatesOrder =
+    preferred === 'gemini-3.5-flash-lite'
+      ? [preferred]
+      : [...new Set([preferred, 'gemini-3.5-flash-lite'])];
 
   let parsed = null;
   let firstErr = null;
   for (const modelName of candidatesOrder) {
     try {
-      parsed = await callGeminiOnce(modelName, parts, apiKey);
+      parsed = await callGeminiOnce(modelName, parts, apiKey, true, 4500);
       if (modelName !== preferred) {
         localStorage.setItem(AI_MODEL_STORAGE, modelName);
         updateAiModeNote();
@@ -865,8 +877,7 @@ async function recognizeWithGemini(dataUrls, apiKey) {
       break;
     } catch (err) {
       if (!firstErr) firstErr = err;
-      // 金鑰錯誤 (400/401/403) 不重複浪費請求，直接回報真實原因
-      if (err.status === 400 || err.status === 401 || err.status === 403) {
+      if (err.isTimeout || err.status === 400 || err.status === 401 || err.status === 403 || err.status === 429 || err.status === 503) {
         break;
       }
     }
@@ -876,30 +887,37 @@ async function recognizeWithGemini(dataUrls, apiKey) {
     throw firstErr || new Error('模型辨識失敗');
   }
 
-  const confidence = Math.max(25, Math.min(98, Number(parsed.confidence) || 72));
+  // 兼容極短欄位（b/m/g/y/r/w/c/p）與標準完整欄位
+  const brand = parsed.b ?? parsed.brand ?? '';
+  const model = parsed.m ?? parsed.model ?? '';
+  const generation = parsed.g ?? parsed.generation ?? '';
+  const yearRange = parsed.y ?? parsed.yearRange ?? '';
+  const rarity = parsed.r ?? parsed.rarity ?? 'R';
+  const wArr = Array.isArray(parsed.w) ? parsed.w : null;
+  const minWan = Number(wArr?.[0] ?? parsed.minWan) || 60;
+  const maxWan = Number(wArr?.[1] ?? parsed.maxWan) || Math.max(minWan + 10, 85);
+  const confidence = Math.max(25, Math.min(98, Number(parsed.c ?? parsed.confidence) || 72));
+  const plateBoxRaw = parsed.p ?? parsed.plateBox ?? null;
+  const plateBox = Array.isArray(plateBoxRaw) && plateBoxRaw.length === 4 ? plateBoxRaw : null;
 
-  let mainCar = null;
-  const matched = findCatalogMatch(parsed.brand, parsed.model, parsed.yearRange);
-  if (matched) {
-    mainCar = { ...matched, clues: parsed.clues?.length ? parsed.clues : matched.clues };
-  }
+  let mainCar = findCatalogMatch(brand, model, yearRange);
 
   if (!mainCar) {
-    const slug = `${parsed.brand || 'car'}-${parsed.model || Date.now()}`
+    const slug = `${brand || 'car'}-${model || Date.now()}`
       .toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
 
     mainCar = {
       id: `custom-${slug || Date.now()}`,
-      brand: parsed.brand || '未知品牌',
-      model: parsed.model || '未命名車型',
-      generation: parsed.generation || 'AI 辨識',
-      yearRange: parsed.yearRange || '年份待確認',
+      brand: brand || '未知品牌',
+      model: model || '未命名車型',
+      generation: generation || 'AI 辨識',
+      yearRange: yearRange || '年份待確認',
       body: 'sedan',
-      rarity: RARITY_META[parsed.rarity] ? parsed.rarity : 'R',
-      minWan: Number(parsed.minWan) || 60,
-      maxWan: Number(parsed.maxWan) || 85,
+      rarity: RARITY_META[rarity] ? rarity : 'R',
+      minWan,
+      maxWan,
       colorHex: '#d5d2ca',
       taillight: 'narrow-bar',
       clues: Array.isArray(parsed.clues) && parsed.clues.length ? parsed.clues : ['依據車尾輪廓與尾燈造型辨識'],
@@ -910,27 +928,13 @@ async function recognizeWithGemini(dataUrls, apiKey) {
     saveState();
   }
 
-  const altCars = (Array.isArray(parsed.altCandidateIds) ? parsed.altCandidateIds : [])
-    .map((id) => CAR_CATALOG.find((c) => c.id === id))
-    .filter((c) => c && c.id !== mainCar.id)
-    .slice(0, 2);
-
-  const candidates =
-    altCars.length > 0
-      ? [
-          { car: mainCar, prob: confidence },
-          ...altCars.map((c, idx) => ({
-            car: c,
-            prob: Math.max(4, Math.round((100 - confidence) * (idx === 0 ? 0.65 : 0.35))),
-          })),
-        ]
-      : buildFallbackCandidates(mainCar, confidence);
+  const candidates = buildFallbackCandidates(mainCar, confidence);
 
   return {
     car: mainCar,
     confidence,
     candidates,
-    plateBox: Array.isArray(parsed.plateBox) && parsed.plateBox.length === 4 ? parsed.plateBox : null,
+    plateBox,
   };
 }
 
