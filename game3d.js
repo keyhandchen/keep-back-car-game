@@ -202,6 +202,105 @@ export function initGame3D(container) {
   const carPivot = new THREE.Group();
   scene.add(carPivot);
 
+  // Floating 3D warning label ("離它遠一點") above expensive cars
+  const warnCanvas = document.createElement('canvas');
+  warnCanvas.width = 768;
+  warnCanvas.height = 192;
+  const warnCtx = warnCanvas.getContext('2d');
+  const warnTex = new THREE.CanvasTexture(warnCanvas);
+  warnTex.colorSpace = THREE.SRGBColorSpace;
+  const warnMat = new THREE.SpriteMaterial({
+    map: warnTex,
+    transparent: true,
+    depthTest: false,
+    depthWrite: false,
+  });
+  const warnSprite = new THREE.Sprite(warnMat);
+  warnSprite.visible = false;
+  warnSprite.renderOrder = 20;
+  scene.add(warnSprite);
+
+  let warnState = { visible: false, baseScaleW: 2.0, baseScaleH: 0.5, baseY: 2.35, pulseAmp: 0.03, pulseSpeed: 0.004 };
+
+  function updateWarningLabel(priceMidWan, level) {
+    const mid =
+      typeof priceMidWan === 'number' && !Number.isNaN(priceMidWan)
+        ? priceMidWan
+        : level === 'danger'
+          ? 1200
+          : level === 'high'
+            ? 500
+            : level === 'warn'
+              ? 220
+              : 60;
+
+    if (mid < 150 && level !== 'warn' && level !== 'high' && level !== 'danger') {
+      warnState.visible = false;
+      warnSprite.visible = false;
+      return;
+    }
+
+    // 依車價平滑放大：150 萬 -> 1.0x、350 萬 -> 1.38x、800 萬 -> 1.9x、2000 萬+ -> 2.45x
+    let factor;
+    let fillColor;
+    let glowColor;
+    let pulseAmp;
+    let pulseSpeed;
+    if (mid >= 800) {
+      factor = 1.9 + Math.min(0.55, (mid - 800) / 2200);
+      fillColor = '#b00018';
+      glowColor = 'rgba(204, 0, 24, 0.45)';
+      pulseAmp = 0.075;
+      pulseSpeed = 0.0085;
+    } else if (mid >= 350) {
+      factor = 1.38 + ((mid - 350) / 450) * 0.47;
+      fillColor = '#d61c1c';
+      glowColor = 'rgba(220, 38, 38, 0.32)';
+      pulseAmp = 0.05;
+      pulseSpeed = 0.006;
+    } else {
+      factor = 0.95 + Math.max(0, (mid - 150) / 200) * 0.38;
+      fillColor = '#e04838';
+      glowColor = 'rgba(224, 72, 56, 0.22)';
+      pulseAmp = 0.03;
+      pulseSpeed = 0.0042;
+    }
+
+    warnCtx.clearRect(0, 0, warnCanvas.width, warnCanvas.height);
+    warnCtx.save();
+    warnCtx.textAlign = 'center';
+    warnCtx.textBaseline = 'middle';
+    warnCtx.font = '900 108px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+    warnCtx.lineJoin = 'round';
+    warnCtx.miterLimit = 2;
+
+    // 外層柔光陰影提升衛星／天空背景辨識度
+    warnCtx.shadowColor = glowColor;
+    warnCtx.shadowBlur = 18;
+    warnCtx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+    warnCtx.lineWidth = 22;
+    warnCtx.strokeText('離它遠一點', warnCanvas.width / 2, warnCanvas.height / 2 + 4);
+
+    warnCtx.shadowBlur = 0;
+    warnCtx.fillStyle = fillColor;
+    warnCtx.fillText('離它遠一點', warnCanvas.width / 2, warnCanvas.height / 2 + 4);
+    warnCtx.restore();
+    warnTex.needsUpdate = true;
+
+    const baseW = 2.45 * factor;
+    const baseH = baseW * (warnCanvas.height / warnCanvas.width);
+    warnState = {
+      visible: true,
+      baseScaleW: baseW,
+      baseScaleH: baseH,
+      baseY: 2.15 + baseH * 0.42,
+      pulseAmp,
+      pulseSpeed,
+    };
+    warnSprite.visible = true;
+    warnSprite.scale.set(baseW, baseH, 1);
+  }
+
   let activeRenderKey = null;
   let activeWheels = [];
   let targetCarZ = 0;
@@ -213,6 +312,7 @@ export function initGame3D(container) {
     distMat.color.setHex(DISTANCE_COLORS[level] || DISTANCE_COLORS.mild);
     targetCarZ =
       level === 'danger' ? -2.2 : level === 'high' ? -1.4 : level === 'warn' ? -0.7 : 0.0;
+    updateWarningLabel(options.priceMidWan, level);
 
     const photoKey = options.photoDataUrl ? options.photoDataUrl.slice(-32) : 'none';
     const key = `${car.id}:${photoKey}:${options.overrideColor || ''}`;
@@ -273,6 +373,16 @@ export function initGame3D(container) {
     carPivot.position.y = Math.sin(now * 0.008) * 0.015;
     carPivot.rotation.z = Math.sin(now * 0.0022) * 0.006;
 
+    if (warnState.visible) {
+      const pulse = 1 + Math.sin(now * warnState.pulseSpeed) * warnState.pulseAmp;
+      warnSprite.position.set(
+        carPivot.position.x,
+        warnState.baseY + Math.sin(now * 0.0038) * 0.06,
+        carPivot.position.z
+      );
+      warnSprite.scale.set(warnState.baseScaleW * pulse, warnState.baseScaleH * pulse, 1);
+    }
+
     distanceGroup.position.z = carPivot.position.z;
     distBars.forEach((bar, i) => {
       const pulse = 0.45 + 0.4 * Math.sin(now * 0.005 - i * 0.9);
@@ -304,6 +414,8 @@ export function initGame3D(container) {
     destroy: () => {
       cancelAnimationFrame(rafId);
       ro.disconnect();
+      warnTex.dispose();
+      warnMat.dispose();
       controls.dispose();
       renderer.dispose();
     },

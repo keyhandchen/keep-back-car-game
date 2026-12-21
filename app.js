@@ -1511,7 +1511,7 @@ function ensureLeafletMap() {
   leafletMap = window.L.map(el.streetMap, {
     center: [25.036, 121.564],
     zoom: 13,
-    scrollWheelZoom: false,
+    scrollWheelZoom: true,
   });
   // 底層：Google 純淨衛星圖（無商店、無景點、無大眾運輸路線）
   window.L.tileLayer('https://mt{s}.google.com/vt/lyrs=s&x={x}&y={y}&z={z}', {
@@ -1520,12 +1520,15 @@ function ensureLeafletMap() {
     maxZoom: 20,
   }).addTo(leafletMap);
 
-  // 頂層：只疊加乾淨的街道名稱透明圖層（CARTO Voyager Labels Only）
-  window.L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png', {
-    subdomains: 'abcd',
-    maxZoom: 20,
-    opacity: 0.92,
-  }).addTo(leafletMap);
+  // 頂層：Google 透明街道名稱與路網圖層（隱藏商店／景點 s.t:2 與大眾運輸 s.t:4，保留繁體中文街名）
+  window.L.tileLayer(
+    'https://mt{s}.google.com/vt/lyrs=h&hl=zh-TW&apistyle=s.t%3A2%7Cp.v%3Aoff%2Cs.t%3A4%7Cp.v%3Aoff&x={x}&y={y}&z={z}',
+    {
+      subdomains: ['0', '1', '2', '3'],
+      maxZoom: 20,
+      opacity: 0.95,
+    }
+  ).addTo(leafletMap);
   return leafletMap;
 }
 
@@ -2413,7 +2416,11 @@ function updateStage3DCar(car, options = {}) {
         : entry?.photoDataUrl && entry.photoDataUrl.startsWith('data:image/')
           ? entry.photoDataUrl
           : null;
-    game3D.showCar(car, advice, { photoDataUrl: photo, overrideColor: options.overrideColor || null });
+    game3D.showCar(car, advice, {
+      photoDataUrl: photo,
+      overrideColor: options.overrideColor || null,
+      priceMidWan: Math.round((low + high) / 2),
+    });
   }
 }
 
