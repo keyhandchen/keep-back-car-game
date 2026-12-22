@@ -15,6 +15,7 @@ import {
   checkRouteBonus,
   computeResidualValuation,
   getCarGenerations,
+  getCarTrims,
   getDualViewAnalysis,
   getOriginalNewCarPriceRange,
   getSafeDistanceAdvice,
@@ -188,10 +189,10 @@ function addPoints(amount) {
   saveState();
 }
 
-function formatWanRange(car, mileage = 'mid', condition = 'good', genKey = null) {
+function formatWanRange(car, mileage = 'mid', condition = 'good', genKey = null, trimKey = null) {
   const gens = getCarGenerations(car);
   const pickedGen = (genKey && gens.find((g) => g.key === genKey)) || gens[gens.length - 1];
-  const val = computeResidualValuation(car, pickedGen, mileage, condition);
+  const val = computeResidualValuation(car, pickedGen, mileage, condition, trimKey);
   const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   return {
     ...val,
@@ -322,6 +323,7 @@ const el = {
   receiptRows: document.getElementById('receiptRows'),
   receiptTotalText: document.getElementById('receiptTotalText'),
   genSelect: document.getElementById('genSelect'),
+  trimSelect: document.getElementById('trimSelect'),
   mileageSelect: document.getElementById('mileageSelect'),
   conditionSelect: document.getElementById('conditionSelect'),
   resultClues: document.getElementById('resultClues'),
@@ -1391,6 +1393,9 @@ function openResultModal(ctx) {
       ? savedGenKey
       : gens[gens.length - 1].key;
 
+  const pickedGen = gens.find((g) => g.key === el.genSelect.value) || gens[gens.length - 1];
+  populateTrimSelect(car, pickedGen, entry?.trimKey || null);
+
   el.mileageSelect.value = entry?.mileage || 'mid';
   el.conditionSelect.value = entry?.condition || 'good';
   updateResultPricePreview();
@@ -1466,13 +1471,32 @@ function populateManualCarSelect(selectedCarId, filterText = '') {
   }
 }
 
+function populateTrimSelect(car, pickedGen, preferredTrimKey = null) {
+  if (!el.trimSelect) return;
+  const trims = getCarTrims(car, pickedGen);
+  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+  el.trimSelect.innerHTML = '';
+  for (const t of trims) {
+    const opt = document.createElement('option');
+    opt.value = t.key;
+    opt.textContent = `${t.label} — NT$ ${fmt(t.minWan)}–${fmt(t.maxWan)} 萬`;
+    el.trimSelect.appendChild(opt);
+  }
+  const fallbackKey = trims[Math.min(1, trims.length - 1)]?.key || '';
+  el.trimSelect.value =
+    preferredTrimKey && trims.some((t) => t.key === preferredTrimKey)
+      ? preferredTrimKey
+      : fallbackKey;
+}
+
 function updateResultPricePreview() {
   if (!activeCarContext) return;
   const { car } = activeCarContext;
   const genKey = el.genSelect.value;
+  const trimKey = el.trimSelect ? el.trimSelect.value : null;
   const mileage = el.mileageSelect.value;
   const condition = el.conditionSelect.value;
-  const val = formatWanRange(car, mileage, condition, genKey);
+  const val = formatWanRange(car, mileage, condition, genKey, trimKey);
   const { low, high, text, tradeLow, tradeHigh, spreadNote, newRange, retentionPct } = val;
   const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   el.resultPriceRange.textContent = text;
@@ -1496,6 +1520,7 @@ function updateResultPricePreview() {
 
   if (state.garage[car.id]) {
     state.garage[car.id].genKey = genKey;
+    if (trimKey) state.garage[car.id].trimKey = trimKey;
     state.garage[car.id].mileage = mileage;
     state.garage[car.id].condition = condition;
     saveState();
@@ -2361,7 +2386,18 @@ el.filterBar.addEventListener('click', (e) => {
   renderDex();
 });
 
-el.genSelect.addEventListener('change', updateResultPricePreview);
+el.genSelect.addEventListener('change', () => {
+  if (activeCarContext) {
+    const gens = getCarGenerations(activeCarContext.car);
+    const pickedGen = gens.find((g) => g.key === el.genSelect.value) || gens[gens.length - 1];
+    const prevTrim = el.trimSelect ? el.trimSelect.value : null;
+    populateTrimSelect(activeCarContext.car, pickedGen, prevTrim);
+  }
+  updateResultPricePreview();
+});
+if (el.trimSelect) {
+  el.trimSelect.addEventListener('change', updateResultPricePreview);
+}
 el.mileageSelect.addEventListener('change', updateResultPricePreview);
 el.conditionSelect.addEventListener('change', updateResultPricePreview);
 

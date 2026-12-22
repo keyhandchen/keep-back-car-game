@@ -3997,7 +3997,7 @@ const CAR_GENERATIONS_DB = {
 export function getCarGenerations(car) {
   if (!car) return [{ key: 'base', label: '標準年式', minWan: 50, maxWan: 70 }];
 
-  // 若有專屬跨世代資料庫，把每一代再進一步細分成逐年／小區間價格，讓估價更精準
+  // 若有專屬跨世代資料庫，2000 年以後一律「逐年」細分（每 1 年一階）
   if (CAR_GENERATIONS_DB[car.id]) {
     const baseGens = CAR_GENERATIONS_DB[car.id];
     const expanded = [];
@@ -4007,10 +4007,10 @@ export function getCarGenerations(car) {
         const y0 = Number(nums[0]);
         const y1 = Number(nums[nums.length - 1]);
         const spanYears = y1 - y0;
-        if (spanYears >= 2 && spanYears <= 7) {
+        if (spanYears >= 1 && (y1 >= 2000 || spanYears <= 7)) {
           const cleanName = g.label.replace(/\s*\([^)]*\)\s*/g, '').trim();
           const priceSpan = g.maxWan - g.minWan;
-          const step = spanYears >= 5 ? 2 : 1;
+          const step = y0 >= 2000 ? 1 : spanYears >= 5 ? 2 : 1;
           for (let y = y0; y <= y1; y += step) {
             const yEnd = Math.min(y1, y + step - 1);
             const t = (y - y0) / Math.max(1, spanYears);
@@ -4032,7 +4032,7 @@ export function getCarGenerations(car) {
     return expanded;
   }
 
-  // 一般車型：直接逐年細分（超過 8 年的長青車改以每 2 年一階）
+  // 一般車型：2000 年以後一律逐年細分（step = 1）；2000 年前且跨度大者每 2 年一階
   const nums = (car.yearRange || '').match(/\d{4}/g) || [];
   const startY = Number(nums[0] || 2020);
   const endY = Number(nums[nums.length - 1] || startY);
@@ -4045,7 +4045,7 @@ export function getCarGenerations(car) {
   }
 
   const priceSpan = Math.max(2, car.maxWan - car.minWan);
-  const step = spanYears >= 10 ? 2 : 1;
+  const step = startY >= 2000 || endY >= 2000 ? 1 : spanYears >= 10 ? 2 : 1;
   const rows = [];
   for (let y = startY; y <= endY; y += step) {
     const yEnd = Math.min(endY, y + step - 1);
@@ -4060,6 +4060,252 @@ export function getCarGenerations(car) {
     });
   }
   return rows;
+}
+
+/**
+ * 台灣 2000 年後各車款之「個別車型／等級」參考乘數表
+ * 未列入者依電動車 / 超跑稀有車 / 一般燃油車自動產生對應等級
+ */
+const MODEL_TRIMS_DB = {
+  'toyota-altis-12': [
+    { key: 'classic', label: '1.8 經典', mult: 0.9 },
+    { key: 'luxury', label: '1.8 豪華／尊爵', mult: 1.0 },
+    { key: 'hybrid', label: '1.8 Hybrid 尊爵／旗艦', mult: 1.12 },
+    { key: 'grs', label: 'GR Sport', mult: 1.14 },
+  ],
+  'toyota-corolla-cross': [
+    { key: 'base', label: '1.8 汽油安心／豪華', mult: 0.92 },
+    { key: '尊爵', label: '1.8 汽油尊爵', mult: 1.0 },
+    { key: 'hybrid', label: '1.8 Hybrid 尊爵／旗艦', mult: 1.11 },
+    { key: 'grs', label: 'GR Sport 運動版', mult: 1.15 },
+  ],
+  'toyota-rav4-5': [
+    { key: 'lux', label: '2.0 豪華', mult: 0.92 },
+    { key: 'flag', label: '2.0 旗艦', mult: 1.0 },
+    { key: 'hv', label: '2.5 Hybrid 旗艦', mult: 1.14 },
+    { key: 'adv', label: 'Adventure 4WD', mult: 1.18 },
+  ],
+  'toyota-yaris-cross': [
+    { key: 'enjoy', label: '享樂版', mult: 0.93 },
+    { key: 'cool', label: '酷動版', mult: 1.0 },
+    { key: 'play', label: '潮玩版', mult: 1.08 },
+  ],
+  'toyota-camry-8': [
+    { key: 'gas', label: '2.0 汽油豪華／尊爵', mult: 0.92 },
+    { key: 'hv-尊爵', label: '2.5 Hybrid 尊爵', mult: 1.04 },
+    { key: 'hv-旗艦', label: '2.5 Hybrid 旗艦', mult: 1.16 },
+  ],
+  'toyota-alphard-40': [
+    { key: 'exec', label: '2.5 Hybrid Executive Lounge', mult: 1.0 },
+    { key: 'opt', label: '選配套件／特仕版', mult: 1.06 },
+  ],
+  'toyota-gr-yaris': [
+    { key: 'std', label: '1.6T 手排標準版', mult: 1.0 },
+    { key: 'circuit', label: 'Circuit Pack／自排特仕', mult: 1.08 },
+  ],
+  'honda-crv-6': [
+    { key: 'vtis', label: '1.5T VTi-S', mult: 0.93 },
+    { key: 's', label: '1.5T S', mult: 1.01 },
+    { key: 'prestige', label: '1.5T Prestige', mult: 1.09 },
+  ],
+  'honda-hrv-3': [
+    { key: 'sp', label: '1.5 S+', mult: 0.94 },
+    { key: 'prestige', label: '1.5 Prestige 尊榮版', mult: 1.04 },
+  ],
+  'honda-civic-11': [
+    { key: 'ehev', label: '2.0 e:HEV 旗艦版', mult: 1.0 },
+  ],
+  'honda-fit-4': [
+    { key: 'home', label: '1.5 Home 汽油版', mult: 0.93 },
+    { key: 'ehev', label: '1.5 e:HEV 油電版', mult: 1.08 },
+  ],
+  'nissan-kicks': [
+    { key: 'std', label: '卓越版', mult: 0.93 },
+    { key: 'flag', label: '旗艦版', mult: 1.0 },
+    { key: 'epower', label: 'e-POWER 油電', mult: 1.18 },
+  ],
+  'nissan-xtrail': [
+    { key: 'classic', label: '輕油電 經典／領航', mult: 0.94 },
+    { key: 'flag', label: '輕油電 旗艦版', mult: 1.04 },
+    { key: 'epower', label: 'e-POWER e-4ORCE', mult: 1.24 },
+  ],
+  'nissan-sentra': [
+    { key: 'base', label: '尊爵版', mult: 0.93 },
+    { key: 'adas', label: '尊爵智駕版', mult: 1.0 },
+    { key: 'bose', label: '尊爵 BOSE 版', mult: 1.06 },
+  ],
+  'nissan-gtr-r35': [
+    { key: 'pure', label: 'Pure / Black Edition', mult: 0.94 },
+    { key: 'premium', label: 'Premium', mult: 1.02 },
+    { key: 'nismo', label: 'NISMO', mult: 1.38 },
+  ],
+  'mazda-cx5': [
+    { key: '20s', label: '20S Select / Touring', mult: 0.93 },
+    { key: '20ss', label: '20S Select Plus', mult: 1.0 },
+    { key: '25t', label: '25T AWD 旗艦／渦輪', mult: 1.15 },
+  ],
+  'mazda-3-4': [
+    { key: 'carbon', label: '20S Carbon Edition', mult: 0.94 },
+    { key: 'retro', label: '20S Retro Sports', mult: 1.0 },
+    { key: 'sig', label: '20S Signature', mult: 1.07 },
+  ],
+  'mazda-cx30': [
+    { key: 'carbon', label: '20S Carbon Edition', mult: 0.94 },
+    { key: 'sig', label: '20S Signature', mult: 1.05 },
+  ],
+  'mazda-cx60': [
+    { key: '25s', label: '25S Elite Plus', mult: 0.95 },
+    { key: '33t', label: '33T AWD Exclusive / Premium', mult: 1.22 },
+  ],
+  'mazda-mx5': [
+    { key: 'mt', label: '軟頂 手排 MT', mult: 0.96 },
+    { key: 'rs', label: '軟頂 RS', mult: 1.02 },
+    { key: 'rf', label: 'RF 電動硬頂', mult: 1.08 },
+  ],
+  'ford-focus-45': [
+    { key: 'x', label: 'X / Active 跨界', mult: 0.92 },
+    { key: 'stline', label: 'ST-Line Vignale', mult: 1.0 },
+    { key: 'wagon', label: 'Wagon 旅行車', mult: 1.06 },
+    { key: 'st', label: 'ST 2.3T 性能版', mult: 1.38 },
+  ],
+  'ford-kuga-35': [
+    { key: '180', label: 'EcoBoost 180', mult: 0.92 },
+    { key: 'stline', label: '250 AWD ST-Line', mult: 1.05 },
+    { key: 'vig', label: '250 AWD Vignale', mult: 1.1 },
+  ],
+  'ford-ranger': [
+    { key: 'xlt', label: 'XLT', mult: 0.9 },
+    { key: 'wt', label: 'Wildtrak', mult: 1.04 },
+    { key: 'raptor', label: 'Raptor 猛禽', mult: 1.32 },
+  ],
+  'hyundai-tucson-l': [
+    { key: 'glta', label: '1.6T GLT-A', mult: 0.92 },
+    { key: 'gltb', label: '1.6T GLT-B', mult: 1.0 },
+    { key: 'th', label: 'Turbo Hybrid 油電', mult: 1.14 },
+  ],
+  'hyundai-custin': [
+    { key: 'glta', label: 'GLT-A 旗艦', mult: 0.95 },
+    { key: 'gltb', label: 'GLT-B VIP 皇家', mult: 1.04 },
+  ],
+  'kia-sportage-5': [
+    { key: 'trendy', label: 'Trendy', mult: 0.92 },
+    { key: 'apex', label: 'Apex', mult: 1.0 },
+    { key: 'xline', label: 'X-line 4WD', mult: 1.08 },
+  ],
+  'kia-ev6': [
+    { key: 'light', label: 'Light / Air 標準續航', mult: 0.92 },
+    { key: 'gtl', label: 'GT-line 增程版', mult: 1.04 },
+    { key: 'gt', label: 'EV6 GT 性能版', mult: 1.24 },
+  ],
+  'luxgen-n7': [
+    { key: 'pure', label: '純粹版 5人', mult: 0.92 },
+    { key: 'bright', label: '亮點版 5人／7人', mult: 1.02 },
+    { key: 'lr', label: 'LR 長程版', mult: 1.16 },
+  ],
+  'lexus-nx200': [
+    { key: 'nx200', label: 'NX 200 菁英／豪華', mult: 0.94 },
+    { key: 'nx250', label: 'NX 250 豪華／頂級', mult: 1.05 },
+    { key: 'nx350h', label: 'NX 350h 油電', mult: 1.18 },
+    { key: 'nx450h', label: 'NX 450h+ 插電油電', mult: 1.32 },
+  ],
+  'lexus-rx350': [
+    { key: 'rx350', label: 'RX 350 豪華／頂級', mult: 0.95 },
+    { key: 'rx350h', label: 'RX 350h 油電', mult: 1.06 },
+    { key: 'rx450hp', label: 'RX 450h+ 插電油電', mult: 1.16 },
+    { key: 'rx500h', label: 'RX 500h F Sport Performance', mult: 1.28 },
+  ],
+  'lexus-ux': [
+    { key: 'ux200', label: 'UX 200 菁英', mult: 0.92 },
+    { key: 'ux250h', label: 'UX 250h 油電', mult: 1.04 },
+    { key: 'ux300e', label: 'UX 300e 純電', mult: 1.1 },
+  ],
+  'lexus-es200': [
+    { key: 'es200', label: 'ES 200 豪華／頂級', mult: 0.94 },
+    { key: 'es250', label: 'ES 250 F Sport', mult: 1.06 },
+    { key: 'es300h', label: 'ES 300h 油電', mult: 1.18 },
+  ],
+  'lexus-lm': [
+    { key: 'lm350h', label: 'LM 350h 7人／4人', mult: 0.96 },
+    { key: 'lm500h', label: 'LM 500h 6人／4人旗艦', mult: 1.18 },
+  ],
+  'tesla-model-3': [
+    { key: 'rwd', label: 'RWD 後驅標準版', mult: 0.9 },
+    { key: 'lr', label: 'Long Range 雙馬達', mult: 1.04 },
+    { key: 'perf', label: 'Performance 性能版', mult: 1.18 },
+  ],
+  'tesla-model-y': [
+    { key: 'rwd', label: 'RWD 後驅版', mult: 0.9 },
+    { key: 'lr', label: 'Long Range 雙馬達', mult: 1.04 },
+    { key: 'perf', label: 'Performance 性能版', mult: 1.18 },
+  ],
+  'vw-golf-gti-8': [
+    { key: 'life', label: '280 eTSI Life／Style', mult: 0.82 },
+    { key: 'gti', label: 'GTI 2.0T', mult: 1.0 },
+    { key: 'r', label: 'Golf R 四驅性能版', mult: 1.24 },
+  ],
+  'vw-tiguan': [
+    { key: '280', label: '280 TSI Elegance', mult: 0.9 },
+    { key: '330', label: '330 TSI Elegance Premium', mult: 1.02 },
+    { key: '380', label: '380 TSI R-Line Performance', mult: 1.16 },
+  ],
+  'skoda-kodiaq': [
+    { key: '15tsi', label: '1.5 TSI 豪華菁英', mult: 0.92 },
+    { key: '20tsi', label: '2.0 TSI 尊榮 4x4', mult: 1.05 },
+    { key: 'rs', label: 'Kodiaq RS 性能版', mult: 1.18 },
+  ],
+  'skoda-octavia': [
+    { key: '10', label: '1.0 e-TSI 動能', mult: 0.88 },
+    { key: '15', label: '1.5 e-TSI 豪華', mult: 1.0 },
+    { key: '20', label: '2.0 TSI 4x4／Combi', mult: 1.12 },
+    { key: 'rs', label: 'Octavia RS', mult: 1.26 },
+  ],
+};
+
+/**
+ * 取得指定車款在該年式下的「個別車型／等級」清單與對應價格
+ */
+export function getCarTrims(car, pickedGen = null) {
+  const gen = pickedGen || getCarGenerations(car).slice(-1)[0];
+  const baseLow = Number(gen?.minWan ?? car?.minWan ?? 50);
+  const baseHigh = Math.max(baseLow + 2, Number(gen?.maxWan ?? car?.maxWan ?? 70));
+  const baseMid = (baseLow + baseHigh) / 2;
+
+  const isRareOrSuper = car?.rarity === 'SSR' || baseMid >= 500;
+  const isEv = Boolean(car?.isEv) || /EV|Model |Taycan|EQ|i4|iX|Ioniq|ID\./i.test(`${car?.model || ''}`);
+
+  let rawTrims = MODEL_TRIMS_DB[car?.id];
+  if (!rawTrims) {
+    if (isEv) {
+      rawTrims = [
+        { key: 'std', label: '標準續航版', mult: 0.92 },
+        { key: 'lr', label: '長續航 Long Range', mult: 1.02 },
+        { key: 'perf', label: '性能雙馬達 AWD', mult: 1.14 },
+      ];
+    } else if (isRareOrSuper) {
+      rawTrims = [
+        { key: 'std', label: '標準版', mult: 0.96 },
+        { key: 'spec', label: '進階／敞篷特仕版', mult: 1.08 },
+      ];
+    } else {
+      rawTrims = [
+        { key: 'entry', label: '入門／經典版', mult: 0.92 },
+        { key: 'mid', label: '中階／豪華版', mult: 1.0 },
+        { key: 'top', label: '頂規／旗艦版', mult: 1.1 },
+      ];
+    }
+  }
+
+  return rawTrims.map((t) => {
+    const lo = roundWan(Math.max(2.5, baseLow * t.mult));
+    const hi = roundWan(Math.max(lo + (lo < 30 ? 1.5 : 2), baseHigh * t.mult));
+    return {
+      key: t.key,
+      label: t.label,
+      mult: t.mult,
+      minWan: lo,
+      maxWan: hi,
+    };
+  });
 }
 
 /**
@@ -4187,10 +4433,19 @@ function roundWan(value) {
  * 台灣市場殘值精算模型（區分車齡、品牌流通度、EV／超跑級距、里程與車況）
  * - 回傳：{ low, high, mid, tradeLow, tradeHigh, spreadNote, newRange, retentionPct, isCapped }
  */
-export function computeResidualValuation(car, pickedGen = null, mileage = 'mid', condition = 'good') {
+export function computeResidualValuation(
+  car,
+  pickedGen = null,
+  mileage = 'mid',
+  condition = 'good',
+  trimKey = null
+) {
   const gen = pickedGen || getCarGenerations(car).slice(-1)[0];
-  const baseLow = Number(gen?.minWan ?? car?.minWan ?? 50);
-  const baseHigh = Math.max(baseLow + 2, Number(gen?.maxWan ?? car?.maxWan ?? 70));
+  const trims = getCarTrims(car, gen);
+  const pickedTrim = (trimKey && trims.find((t) => t.key === trimKey)) || trims[Math.min(1, trims.length - 1)];
+  const trimMult = pickedTrim?.mult ?? 1;
+  const baseLow = Number(gen?.minWan ?? car?.minWan ?? 50) * trimMult;
+  const baseHigh = Math.max(baseLow + 2, Number(gen?.maxWan ?? car?.maxWan ?? 70) * trimMult);
   const baseMid = (baseLow + baseHigh) / 2;
 
   const refYear = parseRefYear(gen?.label || car?.yearRange, 2022);
