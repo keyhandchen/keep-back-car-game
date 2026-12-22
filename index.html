@@ -98,46 +98,55 @@
       </div>
     </section>
 
-    <!-- 每日積分儀表板 -->
+    <!-- 每日積分儀表板（可點選展開／收合） -->
     <section class="hero-grid stats-only-grid" aria-label="今日進度與連續簽到">
       <div class="stats-panel">
-        <div class="stats-top">
-          <div>
-            <div class="stat-label">今日積分</div>
-            <div class="stat-big">
-              <span id="todayPointsText">0</span>
-              <span class="stat-unit">/ 500</span>
+        <details class="changelog-details" id="dailyStatsDetails">
+          <summary class="changelog-summary">
+            <div>
+              <div class="stat-label">今日積分</div>
+              <div class="stat-big">
+                <span id="todayPointsText">0</span>
+                <span class="stat-unit">/ 500</span>
+              </div>
+            </div>
+            <span class="changelog-toggle-icon" aria-hidden="true"></span>
+          </summary>
+
+          <div class="stats-collapse-body">
+            <div class="stats-top stats-top-sub">
+              <span class="section-sub">點擊上方標題列可收合／展開積分明細</span>
+              <button type="button" class="btn btn-checkin" id="checkinBtn">每日簽到 +30</button>
+            </div>
+
+            <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="500" aria-valuenow="0" id="dailyProgressBar">
+              <div class="progress-fill" id="dailyProgressFill"></div>
+            </div>
+
+            <div class="stats-row">
+              <div class="mini-stat">
+                <span class="stat-label">總積分</span>
+                <strong id="totalPointsText">0</strong>
+              </div>
+              <div class="mini-stat">
+                <span class="stat-label">連續天數</span>
+                <strong><span id="streakText">0</span> 天</strong>
+              </div>
+              <div class="mini-stat">
+                <span class="stat-label">圖鑑進度</span>
+                <strong id="dexCountText">0 / 224</strong>
+              </div>
+              <div class="mini-stat">
+                <span class="stat-label">今日總價</span>
+                <strong id="todayValueText">0 萬</strong>
+              </div>
+              <div class="mini-stat">
+                <span class="stat-label">車庫總值</span>
+                <strong id="garageValueText">0 萬</strong>
+              </div>
             </div>
           </div>
-          <button type="button" class="btn btn-checkin" id="checkinBtn">每日簽到 +30</button>
-        </div>
-
-        <div class="progress-track" role="progressbar" aria-valuemin="0" aria-valuemax="500" aria-valuenow="0" id="dailyProgressBar">
-          <div class="progress-fill" id="dailyProgressFill"></div>
-        </div>
-
-        <div class="stats-row">
-          <div class="mini-stat">
-            <span class="stat-label">總積分</span>
-            <strong id="totalPointsText">0</strong>
-          </div>
-          <div class="mini-stat">
-            <span class="stat-label">連續天數</span>
-            <strong><span id="streakText">0</span> 天</strong>
-          </div>
-          <div class="mini-stat">
-            <span class="stat-label">圖鑑進度</span>
-            <strong id="dexCountText">0 / 216</strong>
-          </div>
-          <div class="mini-stat">
-            <span class="stat-label">今日總價</span>
-            <strong id="todayValueText">0 萬</strong>
-          </div>
-          <div class="mini-stat">
-            <span class="stat-label">車庫總值</span>
-            <strong id="garageValueText">0 萬</strong>
-          </div>
-        </div>
+        </details>
       </div>
     </section>
 

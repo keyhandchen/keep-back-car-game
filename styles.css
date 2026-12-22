@@ -1481,10 +1481,15 @@ label {
 .changelog-details[open] .quest-list,
 .changelog-details[open] .week-chart,
 .changelog-details[open] .daily-log-list,
-.changelog-details[open] .dex-content {
+.changelog-details[open] .dex-content,
+.changelog-details[open] .stats-collapse-body {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
+}
+
+.stats-top-sub {
+  margin-bottom: 12px;
 }
 
 .changelog-list {
