@@ -2826,6 +2826,65 @@ document.querySelectorAll('.mobile-nav-item').forEach((link) => {
   });
 });
 
+const THEME_MODE_STORAGE = 'cartail_theme_mode_v1';
+
+function resolveThemeName(mode) {
+  if (mode === 'day' || mode === 'night') return mode;
+  const h = new Date().getHours();
+  return h >= 6 && h < 18 ? 'day' : 'night';
+}
+
+function getThemeMode() {
+  const saved = localStorage.getItem(THEME_MODE_STORAGE);
+  return saved === 'day' || saved === 'night' ? saved : 'auto';
+}
+
+function applyUiTheme(mode = getThemeMode()) {
+  const resolved = resolveThemeName(mode);
+  document.documentElement.dataset.theme = resolved;
+  const metaTheme = document.querySelector('meta[name="theme-color"]');
+  if (metaTheme) {
+    metaTheme.setAttribute('content', resolved === 'night' ? '#0e141f' : '#d44424');
+  }
+  const btn = document.getElementById('themeToggleBtn');
+  if (btn) {
+    btn.textContent =
+      mode === 'day'
+        ? '白天'
+        : mode === 'night'
+          ? '夜晚'
+          : resolved === 'night'
+            ? '自動・夜'
+            : '自動・日';
+  }
+  if (typeof game3D !== 'undefined' && game3D?.setTimeTheme) {
+    game3D.setTimeTheme(mode);
+  }
+}
+
+const themeToggleBtn = document.getElementById('themeToggleBtn');
+if (themeToggleBtn) {
+  themeToggleBtn.addEventListener('click', () => {
+    const cur = getThemeMode();
+    const next = cur === 'auto' ? 'day' : cur === 'day' ? 'night' : 'auto';
+    localStorage.setItem(THEME_MODE_STORAGE, next);
+    applyUiTheme(next);
+    showToast(
+      next === 'auto'
+        ? '已切回自動晝夜模式（依系統時間）'
+        : next === 'day'
+          ? '已切換為白天模式'
+          : '已切換為夜晚模式'
+    );
+  });
+}
+
+// 頁面載入立即套用晝夜主題，每分鐘自動檢查
+applyUiTheme();
+setInterval(() => {
+  if (getThemeMode() === 'auto') applyUiTheme('auto');
+}, 60000);
+
 // 初始化
 renderAll();
 window.addEventListener('load', () => {
