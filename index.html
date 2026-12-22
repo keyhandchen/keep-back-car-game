@@ -168,70 +168,91 @@
       <div class="map-recent-list" id="mapRecentList"></div>
     </section>
 
-    <!-- 每日任務與近 7 日積分 -->
+    <!-- 每日任務與近 7 日積分（皆可點選展開／收合） -->
     <section class="daily-grid" id="dailySection" aria-label="每日任務與積分紀錄">
       <div class="section-card">
-        <div class="section-head">
-          <h2 class="section-title">每日任務</h2>
-          <span class="section-meta" id="todayDateLabel"></span>
-        </div>
-        <div class="quest-list" id="questList"></div>
+        <details class="changelog-details" id="dailyTasksDetails">
+          <summary class="changelog-summary">
+            <div>
+              <h2 class="section-title">每日任務</h2>
+              <p class="section-sub" id="todayDateLabel">點擊展開／收合</p>
+            </div>
+            <span class="changelog-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="quest-list" id="questList"></div>
+        </details>
       </div>
 
       <div class="section-card">
-        <div class="section-head">
-          <h2 class="section-title">近 7 天積分紀錄</h2>
-          <span class="section-meta">每天打卡不中斷</span>
-        </div>
-        <div class="week-chart" id="weekChart" aria-label="近 7 天每日積分長條圖"></div>
+        <details class="changelog-details" id="weekPointsDetails">
+          <summary class="changelog-summary">
+            <div>
+              <h2 class="section-title">近 7 天積分紀錄</h2>
+              <p class="section-sub">每天打卡不中斷（點擊展開／收合）</p>
+            </div>
+            <span class="changelog-toggle-icon" aria-hidden="true"></span>
+          </summary>
+          <div class="week-chart" id="weekChart" aria-label="近 7 天每日積分長條圖"></div>
+        </details>
       </div>
     </section>
 
-    <!-- 每日拍攝車款與當日總價紀錄 -->
+    <!-- 每日拍攝車款與當日總價紀錄（可點選展開／收合） -->
     <section class="section-card daily-log-section" id="dailyLogSection" aria-label="每日拍攝紀錄">
-      <div class="section-head">
-        <div>
-          <h2 class="section-title">每日拍攝紀錄</h2>
-          <p class="section-sub">自動統計每天拍了哪些車、當日總價加總與拍攝地點。</p>
-        </div>
-        <span class="route-active-pill" id="todayLogSummary">今日 0 台 · 0 萬</span>
-      </div>
-      <div class="daily-log-list" id="dailyLogList"></div>
+      <details class="changelog-details" id="dailyLogDetails">
+        <summary class="changelog-summary">
+          <div>
+            <h2 class="section-title">每日拍攝紀錄</h2>
+            <p class="section-sub">點擊展開查看每天拍的車與地點。</p>
+          </div>
+          <div class="summary-right">
+            <span class="route-active-pill" id="todayLogSummary">今日 0 台 · 0 萬</span>
+            <span class="changelog-toggle-icon" aria-hidden="true"></span>
+          </div>
+        </summary>
+        <div class="daily-log-list" id="dailyLogList"></div>
+      </details>
     </section>
 
-    <!-- 街頭車庫圖鑑 -->
-    <section class="dex-section" id="dexSection" aria-label="街頭車庫圖鑑">
-      <div class="dex-head">
-        <div>
-          <h2 class="section-title">街頭車庫圖鑑</h2>
-          <p class="section-sub">拍到未收錄車款享首次解鎖 +100 分，重複拍攝也能再賺積分並累積遇見次數。</p>
-        </div>
+    <!-- 街頭車庫圖鑑（可點選展開／收合） -->
+    <section class="section-card dex-section" id="dexSection" aria-label="街頭車庫圖鑑">
+      <details class="changelog-details" id="dexDetails">
+        <summary class="changelog-summary">
+          <div>
+            <h2 class="section-title">街頭車庫圖鑑</h2>
+            <p class="section-sub">點擊展開已解鎖車款與搜尋篩選。</p>
+          </div>
+          <span class="changelog-toggle-icon" aria-hidden="true"></span>
+        </summary>
+        <div class="dex-content">
+          <div class="dex-head">
+            <div class="dex-tools">
+              <input type="search" id="dexSearchInput" class="text-input dex-search" placeholder="搜尋品牌或車型（例如 Tercel、K8、RAV4）" aria-label="搜尋車型">
+              <select id="eraFilterSelect" class="dex-brand-select" aria-label="依年代篩選">
+                <option value="all">全部年代（1986–2026）</option>
+                <option value="vintage">1986–1995 懷舊經典</option>
+                <option value="classic">1996–2005 經典老車</option>
+                <option value="golden">2006–2015 黃金世代</option>
+                <option value="modern">2016–2026 現役新世代</option>
+              </select>
+              <select id="brandFilterSelect" class="dex-brand-select" aria-label="依品牌篩選">
+                <option value="all">全部品牌</option>
+              </select>
+            </div>
+            <div class="filter-bar" role="tablist" aria-label="圖鑑篩選" id="filterBar">
+              <button type="button" class="filter-pill is-active" data-filter="all" role="tab" aria-selected="true">全部已拍</button>
+              <button type="button" class="filter-pill" data-filter="today" role="tab" aria-selected="false">今日拍攝</button>
+              <button type="button" class="filter-pill" data-filter="ev" role="tab" aria-selected="false">電動車 EV</button>
+              <button type="button" class="filter-pill" data-filter="N" role="tab" aria-selected="false">常見</button>
+              <button type="button" class="filter-pill" data-filter="R" role="tab" aria-selected="false">少見</button>
+              <button type="button" class="filter-pill" data-filter="SR" role="tab" aria-selected="false">罕見</button>
+              <button type="button" class="filter-pill" data-filter="SSR" role="tab" aria-selected="false">夢幻</button>
+            </div>
+          </div>
 
-        <div class="dex-tools">
-          <input type="search" id="dexSearchInput" class="text-input dex-search" placeholder="搜尋品牌或車型（例如 Tercel、K8、RAV4）" aria-label="搜尋車型">
-          <select id="eraFilterSelect" class="dex-brand-select" aria-label="依年代篩選">
-            <option value="all">全部年代（1986–2026）</option>
-            <option value="vintage">1986–1995 懷舊經典</option>
-            <option value="classic">1996–2005 經典老車</option>
-            <option value="golden">2006–2015 黃金世代</option>
-            <option value="modern">2016–2026 現役新世代</option>
-          </select>
-          <select id="brandFilterSelect" class="dex-brand-select" aria-label="依品牌篩選">
-            <option value="all">全部品牌</option>
-          </select>
+          <div class="dex-grid" id="dexGrid"></div>
         </div>
-        <div class="filter-bar" role="tablist" aria-label="圖鑑篩選" id="filterBar">
-          <button type="button" class="filter-pill is-active" data-filter="all" role="tab" aria-selected="true">全部已拍</button>
-          <button type="button" class="filter-pill" data-filter="today" role="tab" aria-selected="false">今日拍攝</button>
-          <button type="button" class="filter-pill" data-filter="ev" role="tab" aria-selected="false">電動車 EV</button>
-          <button type="button" class="filter-pill" data-filter="N" role="tab" aria-selected="false">常見</button>
-          <button type="button" class="filter-pill" data-filter="R" role="tab" aria-selected="false">少見</button>
-          <button type="button" class="filter-pill" data-filter="SR" role="tab" aria-selected="false">罕見</button>
-          <button type="button" class="filter-pill" data-filter="SSR" role="tab" aria-selected="false">夢幻</button>
-        </div>
-      </div>
-
-      <div class="dex-grid" id="dexGrid"></div>
+      </details>
     </section>
 
     <!-- 最近更新紀錄（可展開／收合） -->
@@ -513,6 +534,19 @@
           <button type="button" class="btn btn-ghost" id="clearApiKeyBtn">清除金鑰</button>
         </div>
         <p class="field-help" id="apiTestStatus" aria-live="polite"></p>
+      </div>
+
+      <div class="settings-section settings-divider">
+        <div class="field-label">車用藍牙自動啟動（免安裝 App）</div>
+        <p class="field-help">受限於 iOS／Android 瀏覽器安全規範，網頁無法在背景自行偵測藍牙啟動；請搭配手機內建自動化，連上車用藍牙時自動開啟下列網址（會自動定位並放大地圖）：</p>
+        <input type="text" id="carLaunchUrlInput" class="text-input" readonly>
+        <div class="settings-actions">
+          <button type="button" class="btn btn-outline" id="copyCarLaunchUrlBtn">複製車用啟動網址</button>
+        </div>
+        <p class="field-help">
+          <strong>iPhone</strong>：打開「捷徑 → 自動化 → ＋ → 藍牙」→ 選你的車用藍牙 → 設為「立即執行」→ 加入動作「打開 URL」貼上網址。<br>
+          <strong>Android</strong>：打開「模式與日常行程／Modes &amp; Routines」→ 條件「連接藍牙裝置」→ 動作「開啟網頁」貼上網址。
+        </p>
       </div>
 
       <div class="settings-section settings-divider">

@@ -256,6 +256,8 @@ const el = {
   dailyLogList: document.getElementById('dailyLogList'),
   checkinBtn: document.getElementById('checkinBtn'),
   todayDateLabel: document.getElementById('todayDateLabel'),
+  carLaunchUrlInput: document.getElementById('carLaunchUrlInput'),
+  copyCarLaunchUrlBtn: document.getElementById('copyCarLaunchUrlBtn'),
   locateMapBtn: document.getElementById('locateMapBtn'),
   toggleMapFullscreenBtn: document.getElementById('toggleMapFullscreenBtn'),
   mapSection: document.getElementById('mapSection'),
@@ -1014,6 +1016,8 @@ async function runScanFlow({ isDemo = false, file = null }) {
     previewUrl = buildTailIllustration(pickedCar, false);
     candidates = buildFallbackCandidates(pickedCar, confidence);
   } else if (file) {
+    // 拍照／選圖當下立即在背景更新最新 GPS 並放大地圖（與裁切／AI 辨識同步進行，不增加等待時間）
+    requestFreshLocation({ zoomOnMap: true, silent: true });
     const cropped = await openCropDialog(file);
     if (!cropped) return;
     uploadedDataUrl = cropped.aiUrl;
@@ -1698,9 +1702,61 @@ function renderBrandOptions() {
 
 let leafletMap = null;
 let leafletMarkers = [];
+let userLocationMarker = null;
 let leafletTileLayers = null;
 let currentMapRange = 'today'; // 'today' | 'all'
 let currentMapLayer = 'satellite'; // 'satellite' | 'roadmap'
+
+function updateUserLocationMarker(lat, lng) {
+  const map = ensureLeafletMap();
+  if (!map || typeof window.L === 'undefined') return;
+  if (userLocationMarker) {
+    userLocationMarker.setLatLng([lat, lng]);
+  } else {
+    userLocationMarker = window.L.marker([lat, lng], {
+      icon: window.L.divIcon({
+        className: '',
+        html: '<div class="user-loc-dot" aria-label="目前位置"></div>',
+        iconSize: [14, 14],
+        iconAnchor: [7, 7],
+      }),
+      zIndexOffset: 500,
+    })
+      .addTo(map)
+      .bindPopup('<strong>目前位置</strong>');
+  }
+}
+
+function requestFreshLocation({ zoomOnMap = true, silent = true } = {}) {
+  return new Promise((resolve) => {
+    if (!('geolocation' in navigator)) {
+      if (!silent) showToast('目前瀏覽器不支援定位功能');
+      resolve(null);
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        lastUserCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        updateUserLocationMarker(lastUserCoords.lat, lastUserCoords.lng);
+        if (zoomOnMap && leafletMap) {
+          leafletMap.setView([lastUserCoords.lat, lastUserCoords.lng], 18);
+        }
+        resolve({ ...lastUserCoords });
+      },
+      (err) => {
+        if (!silent) {
+          if (err?.code === err?.PERMISSION_DENIED) {
+            showToast('請允許瀏覽器存取位置權限，才能自動定位並放大地圖');
+          } else {
+            showToast('暫時無法取得定位，請稍後再試');
+          }
+        }
+        resolve(null);
+      },
+      { enableHighAccuracy: true, timeout: 7000, maximumAge: 10000 }
+    );
+  });
+}
 
 function getGoogleStreetViewUrl(lat, lng) {
   return `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${encodeURIComponent(lat)},${encodeURIComponent(lng)}`;
@@ -1924,11 +1980,11 @@ function renderCaptureMap() {
   }
 
   if (bounds.length === 1) {
-    map.setView(bounds[0], 17);
+    map.setView(bounds[0], 18);
   } else if (bounds.length > 1) {
-    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 17 });
+    map.fitBounds(bounds, { padding: [36, 36], maxZoom: 18 });
   } else if (lastUserCoords) {
-    map.setView([lastUserCoords.lat, lastUserCoords.lng], 15);
+    map.setView([lastUserCoords.lat, lastUserCoords.lng], 18);
   }
 }
 
@@ -2343,7 +2399,7 @@ if (el.toggleMapFullscreenBtn && el.mapSection) {
   });
 }
 
-el.locateMapBtn.addEventListener('click', () => {
+el.locateMapBtn.addEventListener('click', async () => {
   if (!('geolocation' in navigator)) {
     showToast('目前瀏覽器不支援定位功能');
     return;
@@ -2353,29 +2409,15 @@ el.locateMapBtn.addEventListener('click', () => {
   el.locateMapBtn.disabled = true;
   el.locateMapBtn.textContent = '定位中…';
 
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      lastUserCoords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
-      const map = ensureLeafletMap();
-      if (map) {
-        map.setView([lastUserCoords.lat, lastUserCoords.lng], 15);
-      }
-      showToast('已定位目前位置！接下來拍車將自動標記在此街道上');
-      el.locateMapBtn.disabled = false;
-      el.locateMapBtn.textContent = '重新定位';
-      renderCaptureMap();
-    },
-    (err) => {
-      el.locateMapBtn.disabled = false;
-      el.locateMapBtn.textContent = origText;
-      if (err.code === err.PERMISSION_DENIED) {
-        showToast('已拒絕定位權限，無法在地圖上標記位置');
-      } else {
-        showToast('無法取得 GPS 位置，請確認裝置定位已開啟');
-      }
-    },
-    { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }
-  );
+  const coords = await requestFreshLocation({ zoomOnMap: true, silent: false });
+  el.locateMapBtn.disabled = false;
+  if (coords) {
+    showToast('已定位目前位置並放大地圖！接下來拍車將自動標記在此街道上');
+    el.locateMapBtn.textContent = '重新定位';
+    renderCaptureMap();
+  } else {
+    el.locateMapBtn.textContent = origText;
+  }
 });
 
 el.deleteCarBtn.addEventListener('click', () => {
@@ -2748,10 +2790,52 @@ if (topbarEl) {
   window.addEventListener('resize', syncTopbarCompact, { passive: true });
 }
 
+// 車用藍牙自動化啟動網址（供 iPhone 捷徑／Android 模式與日常行程使用）
+const carLaunchUrl = `${location.origin}${location.pathname}?autoloc=1`;
+if (el.carLaunchUrlInput) {
+  el.carLaunchUrlInput.value = carLaunchUrl;
+}
+if (el.copyCarLaunchUrlBtn) {
+  el.copyCarLaunchUrlBtn.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(carLaunchUrl);
+      showToast('已複製車用藍牙啟動網址！可貼至手機自動化設定');
+    } catch {
+      if (el.carLaunchUrlInput) {
+        el.carLaunchUrlInput.select();
+        document.execCommand('copy');
+        showToast('已複製車用藍牙啟動網址');
+      }
+    }
+  });
+}
+
+// 手機底部快捷導覽點擊時，自動展開對應的收合區塊
+document.querySelectorAll('.mobile-nav-item').forEach((link) => {
+  link.addEventListener('click', () => {
+    const href = link.getAttribute('href') || '';
+    if (href === '#dailySection') {
+      const t = document.getElementById('dailyTasksDetails');
+      const w = document.getElementById('weekPointsDetails');
+      if (t) t.open = true;
+      if (w) w.open = true;
+    } else if (href === '#dexSection') {
+      const d = document.getElementById('dexDetails');
+      if (d) d.open = true;
+    }
+  });
+});
+
 // 初始化
 renderAll();
 window.addEventListener('load', () => {
   renderCaptureMap();
+  if (new URLSearchParams(location.search).get('autoloc') === '1') {
+    showToast('車用模式已啟動，正在自動定位並放大地圖…');
+    requestFreshLocation({ zoomOnMap: true, silent: false }).then((coords) => {
+      if (coords) renderCaptureMap();
+    });
+  }
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
   }

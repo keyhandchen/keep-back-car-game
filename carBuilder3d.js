@@ -461,32 +461,42 @@ function createRearBadgeTexture(car, isEv) {
   // 若為 Cefiro A32 等經典貫穿酒紅飾板車款，畫出經典白字銘牌
   if (car?.id === 'nissan-cefiro-a32') {
     ctx.fillStyle = 'rgba(110, 22, 30, 0.96)';
-    ctx.fillRect(0, 128, c.width, 92);
-    ctx.fillStyle = '#f5f2ed';
-    ctx.font = '700 54px "Space Grotesk", sans-serif';
+    ctx.fillRect(0, 122, c.width, 108);
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('C  E  F  I  R  O', cx, 174);
-    ctx.fillStyle = '#e5e7eb';
-    ctx.font = '700 28px "Space Grotesk", sans-serif';
-    ctx.textAlign = 'right';
-    ctx.fillText('V6 24V', c.width - 68, 86);
+    ctx.lineJoin = 'round';
+    ctx.font = '900 78px "Space Grotesk", sans-serif';
+    ctx.strokeStyle = 'rgba(16, 16, 20, 0.92)';
+    ctx.lineWidth = 12;
+    ctx.strokeText('C  E  F  I  R  O', cx, 176);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText('C  E  F  I  R  O', cx, 176);
+
+    ctx.font = '900 58px "Space Grotesk", sans-serif';
+    ctx.strokeText('N I S S A N', cx, 66);
+    ctx.fillStyle = '#ffd400';
+    ctx.fillText('N I S S A N', cx, 66);
   } else {
-    // 品牌寬距字母標（保留品牌名稱，不顯示圓形 Mark）
+    // 放大＋高對比黑框黃白字（無論白車、銀車或黑車都一眼清晰）
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#f4f6f8';
-    ctx.shadowColor = 'rgba(0,0,0,0.65)';
-    ctx.shadowBlur = 8;
-    ctx.shadowOffsetY = 2;
+    ctx.lineJoin = 'round';
+    ctx.miterLimit = 2;
 
     const spacedBrand = brand.split('').join(' ');
-    ctx.font = '700 44px "Space Grotesk", sans-serif';
-    ctx.fillText(spacedBrand, cx, 78);
+    ctx.font = '900 62px "Space Grotesk", "Noto Sans TC", sans-serif';
+    ctx.strokeStyle = 'rgba(16, 18, 22, 0.96)';
+    ctx.lineWidth = 16;
+    ctx.strokeText(spacedBrand, cx, 72);
+    ctx.fillStyle = '#ffd400';
+    ctx.fillText(spacedBrand, cx, 72);
 
     // 車型主標
-    ctx.font = '800 58px "Space Grotesk", "Noto Sans TC", sans-serif';
-    ctx.fillText(model.slice(0, 18), cx, 152);
+    ctx.font = '900 92px "Space Grotesk", "Noto Sans TC", sans-serif';
+    ctx.lineWidth = 20;
+    ctx.strokeText(model.slice(0, 16), cx, 164);
+    ctx.fillStyle = '#ffffff';
+    ctx.fillText(model.slice(0, 16), cx, 164);
   }
 
   // 右下角動力／性能副標
@@ -946,10 +956,10 @@ export function buildProceduralCar3D(car, options = {}) {
   // 高解析動態車型銘牌字標（不顯示車商圓形 Mark）
   const badgeTex = createRearBadgeTexture(car, isEv);
   const badgePanel = new THREE.Mesh(
-    new THREE.PlaneGeometry(s.halfW * 1.48, 0.36),
+    new THREE.PlaneGeometry(s.halfW * 1.66, 0.48),
     new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true })
   );
-  badgePanel.position.set(0, s.tailY + (kind === 'mpv' ? 0.30 : 0.22), s.rearZ + 0.072);
+  badgePanel.position.set(0, s.tailY + (kind === 'mpv' ? 0.34 : 0.25), s.rearZ + 0.075);
   group.add(badgePanel);
 
   // 第三煞車燈（高位 LED 條）

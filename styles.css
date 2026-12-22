@@ -801,6 +801,15 @@ label {
   filter: brightness(0.95);
 }
 
+.user-loc-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 999px;
+  background: #2563eb;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.28);
+}
+
 .result-footer-actions {
   display: flex;
   gap: 10px;
@@ -1461,7 +1470,18 @@ label {
   transform: translate(-50%, -50%) rotate(-135deg);
 }
 
-.changelog-details[open] .changelog-list {
+.summary-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.changelog-details[open] .changelog-list,
+.changelog-details[open] .quest-list,
+.changelog-details[open] .week-chart,
+.changelog-details[open] .daily-log-list,
+.changelog-details[open] .dex-content {
   margin-top: 14px;
   padding-top: 14px;
   border-top: 1px solid var(--line);
