@@ -493,7 +493,7 @@ function openCropDialog(file) {
         }
       }
 
-      function renderExport(outW = 768, quality = 0.78, applyMask = false) {
+      function renderExport(outW = 960, quality = 0.84, applyMask = false) {
         const outH = Math.round((outW * canvas.height) / canvas.width);
         const out = document.createElement('canvas');
         out.width = outW;
@@ -575,15 +575,15 @@ function openCropDialog(file) {
       const onSkip = async () => {
         cleanup();
         try {
-          const clean = await compressImageFile(file, 768, 0.78);
+          const clean = await compressImageFile(file, 960, 0.84);
           resolve({ aiUrl: clean, storedUrl: renderExport(560, 0.74, true) });
         } catch {
           resolve(null);
         }
       };
       const onConfirm = () => {
-        // 平衡速度與辨識率：768px / 0.78 確保廠徽與銘牌文字清晰可讀
-        const aiUrl = renderExport(768, 0.78, false);
+        // 高精度低延遲：960px / 0.84 讓細小廠徽、銘牌文字清晰可讀，搭配短 JSON 維持低等待時間
+        const aiUrl = renderExport(960, 0.84, false);
         const storedUrl = renderExport(560, 0.74, true);
         cleanup();
         resolve({ aiUrl, storedUrl });
@@ -658,7 +658,7 @@ async function callGeminiOnce(modelName, parts, apiKey, useFastThinking = true, 
   const noThinkKey = `cartail_no_think_${modelName}`;
   const skipThink = localStorage.getItem(noThinkKey) === '1';
   const genConfig = {
-    temperature: 0.1,
+    temperature: 0.0,
     maxOutputTokens: 160,
     responseMimeType: 'application/json',
   };
@@ -813,9 +813,29 @@ function parseYearMid(text) {
   return Number(nums[0]);
 }
 
+const BRAND_ALIAS_MAP = {
+  vw: 'volkswagen',
+  benz: 'mercedesbenz',
+  mercedes: 'mercedesbenz',
+  mb: 'mercedesbenz',
+  skoda: 'škoda',
+  citroen: 'citroën',
+  landrover: 'landrover',
+  alfaromeo: 'alfaromeo',
+  rollsroyce: 'rollsroyce',
+};
+
+const MODEL_ALIAS_MAP = {
+  altis: 'corollaaltis',
+  cc: 'corollacross',
+  yc: 'yariscross',
+};
+
 function findCatalogMatch(brand, model, yearRange) {
-  const nb = normalizeCarText(brand);
-  const nm = normalizeCarText(model);
+  let nb = normalizeCarText(brand);
+  let nm = normalizeCarText(model);
+  if (BRAND_ALIAS_MAP[nb]) nb = normalizeCarText(BRAND_ALIAS_MAP[nb]);
+  if (MODEL_ALIAS_MAP[nm]) nm = MODEL_ALIAS_MAP[nm];
   if (!nm) return null;
   const targetYear = parseYearMid(yearRange);
 
@@ -829,11 +849,11 @@ function findCatalogMatch(brand, model, yearRange) {
     else if (cm.includes(nm) || nm.includes(cm)) score += 38;
     else continue;
 
-    if (nb && (cb === nb || cb.includes(nb) || nb.includes(cb))) score += 30;
+    if (nb && (cb === nb || cb.includes(nb) || nb.includes(cb))) score += 32;
     const cy = parseYearMid(c.yearRange);
     if (targetYear !== null && cy !== null) {
       const diff = Math.abs(targetYear - cy);
-      score += Math.max(0, 15 - diff);
+      score += Math.max(0, 18 - diff * 1.2);
     }
     if (score > bestScore) {
       bestScore = score;
@@ -843,16 +863,16 @@ function findCatalogMatch(brand, model, yearRange) {
   return bestScore >= 60 ? best : null;
 }
 
-// 選填 Gemini API Key 時呼叫真實多模態辨識（高準確率 + 快速短 JSON 輸出）
+// 選填 Gemini API Key 時呼叫真實多模態辨識（高準確率規則 + 極短 JSON 輸出維持快速）
 async function recognizeWithGemini(dataUrls, apiKey) {
   const urls = Array.isArray(dataUrls) ? dataUrls : [dataUrls];
   const prompt = [
-    '你是台灣汽車(含1986–2026老車與EV電動車)辨識專家。請依序判斷：',
-    '1.優先讀出車尾廠徽與銘牌/副標文字(例如 CEFIRO、V6 24V、ALTIS、RAV4、GTI、Hybrid、EV)，若文字清楚必須以文字為準。',
-    '2.再比對尾燈造型、後保桿反光片、貫穿飾條與車側窗框比例。',
-    '3.看有無排氣管區分油車/電動車；沒有明確性能徽章勿猜性能版。',
-    '4.同時精準標出車牌位置 p:[ymin,xmin,ymax,xmax]（0-1000整數，沒看到車牌填null）。',
-    '只回傳純JSON(短欄位加速)：b=品牌,m=車型,g=世代,y=年份區間,r=N|R|SR|SSR,w=[台灣二手最低萬,最高萬],c=信心25-98,p=車牌框：',
+    '你是台灣汽車(含1986–2026老車與EV電動車)辨識專家。請嚴格依序判斷：',
+    '1.先精讀廠徽與車尾銘牌/排氣量/副標文字(如 CEFIRO、V6 24V、SENTRA、ALTIS、CAMRY、CIVIC、RAV4、CR-V、CX-5、GTI、Hybrid、EV)，有文字一律以文字為準。',
+    '2.比對尾燈造型、紅色反光飾板、貫穿式尾飾條、牌照框位置(尾門或後保桿)、C柱與後檔角度。',
+    '3.勿因常見度盲猜 Corolla Altis；特別區分：90-00s方正房車與寬橫條紅色尾飾板(如 Cefiro A32/A33、Camry、Galant、Accord)、Model 3 vs Model Y(尾門高度與掀背比例)、RAV4 vs CR-V vs CX-5。',
+    '4.看有無排氣管區分油車/EV；無明確性能徽章勿猜性能版；同時精準標出車牌框 p:[ymin,xmin,ymax,xmax]（0-1000整數，無則null）。',
+    '只回傳純JSON(短欄位加速)：b=英文品牌,m=英文車型,g=世代,y=年份區間,r=N|R|SR|SSR,w=[台灣二手最低萬,最高萬],c=信心25-98,p=車牌框：',
     '{"b":"","m":"","g":"","y":"2019-2024","r":"N","w":[50,68],"c":85,"p":[0,0,0,0]}',
   ].join('\n');
 
@@ -876,7 +896,7 @@ async function recognizeWithGemini(dataUrls, apiKey) {
   let firstErr = null;
   for (const modelName of candidatesOrder) {
     try {
-      parsed = await callGeminiOnce(modelName, parts, apiKey, true, 6500);
+      parsed = await callGeminiOnce(modelName, parts, apiKey, true, 7000);
       if (modelName !== preferred) {
         localStorage.setItem(AI_MODEL_STORAGE, modelName);
         updateAiModeNote();
