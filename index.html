@@ -174,7 +174,13 @@
 
       <div class="street-map-wrap" id="streetMap" aria-label="台灣街道捕獲地圖"></div>
       <div class="map-empty-hint" id="mapEmptyHint">尚未有含定位紀錄的捕獲車款。開啟定位後拍車或按「遇見下一台」，車子就會出現在地圖街道上。</div>
-      <div class="map-recent-list" id="mapRecentList"></div>
+      <details class="changelog-details map-pins-details" id="mapPinsDetails">
+        <summary class="changelog-summary map-pins-summary">
+          <span class="map-pins-title">拍攝地點與街景清單（點擊展開／收合）</span>
+          <span class="changelog-toggle-icon" aria-hidden="true"></span>
+        </summary>
+        <div class="map-recent-list" id="mapRecentList"></div>
+      </details>
     </section>
 
     <!-- 每日任務與近 7 日積分（皆可點選展開／收合） -->

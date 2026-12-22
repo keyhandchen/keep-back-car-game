@@ -718,6 +718,21 @@ label {
   color: var(--ink-secondary);
 }
 
+.map-pins-details {
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.map-pins-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.map-pins-details[open] .map-recent-list {
+  margin-top: 10px;
+}
+
 .map-recent-list {
   display: flex;
   flex-wrap: wrap;
