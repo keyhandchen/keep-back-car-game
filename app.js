@@ -13,6 +13,7 @@ import {
   ROUTES,
   buildTailIllustration,
   checkRouteBonus,
+  computeResidualValuation,
   getCarGenerations,
   getDualViewAnalysis,
   getOriginalNewCarPriceRange,
@@ -190,11 +191,14 @@ function addPoints(amount) {
 function formatWanRange(car, mileage = 'mid', condition = 'good', genKey = null) {
   const gens = getCarGenerations(car);
   const pickedGen = (genKey && gens.find((g) => g.key === genKey)) || gens[gens.length - 1];
-  const mMult = MILEAGE_FACTORS[mileage]?.mult ?? 1;
-  const cMult = CONDITION_FACTORS[condition]?.mult ?? 1;
-  const low = Math.max(3, Math.round(pickedGen.minWan * mMult * cMult));
-  const high = Math.max(low + 2, Math.round(pickedGen.maxWan * mMult * cMult));
-  return { low, high, text: `NT$ ${low}–${high} 萬`, genLabel: pickedGen.label, genKey: pickedGen.key };
+  const val = computeResidualValuation(car, pickedGen, mileage, condition);
+  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+  return {
+    ...val,
+    text: `NT$ ${fmt(val.low)}–${fmt(val.high)} 萬`,
+    genLabel: pickedGen.label,
+    genKey: pickedGen.key,
+  };
 }
 
 function getAllCatalogCars() {
@@ -1468,26 +1472,21 @@ function updateResultPricePreview() {
   const genKey = el.genSelect.value;
   const mileage = el.mileageSelect.value;
   const condition = el.conditionSelect.value;
-  const { low, high, text } = formatWanRange(car, mileage, condition, genKey);
+  const val = formatWanRange(car, mileage, condition, genKey);
+  const { low, high, text, tradeLow, tradeHigh, spreadNote, newRange, retentionPct } = val;
+  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   el.resultPriceRange.textContent = text;
   const gens = getCarGenerations(car);
-  const pickedGen = (genKey && gens.find((g) => g.key === genKey)) || gens[gens.length - 1];
   if (el.resultNewPriceRange) {
-    const newRange = getOriginalNewCarPriceRange(car, pickedGen);
-    const curMid = (low + high) / 2;
-    const newMid = (newRange.low + newRange.high) / 2;
-    const pct = newMid > 0 ? Math.round((curMid / newMid) * 100) : 0;
     const labelPrefix = newRange.isCurated ? '當年新車參考價' : '當年新車價（估）';
-    const pctNote = pct > 0 && pct <= 150 ? ` · 保值約 ${pct}%` : '';
+    const pctNote = retentionPct > 0 && retentionPct <= 150 ? ` · 保值約 ${retentionPct}%` : '';
     el.resultNewPriceRange.textContent = `${labelPrefix} NT$ ${newRange.low}–${newRange.high} 萬${pctNote}`;
   }
-  const tradeLow = Math.max(2, Math.round(low * 0.85));
-  const tradeHigh = Math.max(tradeLow + 1, Math.round(high * 0.87));
   if (el.resultTradeInRange) {
     const minAll = Math.min(...gens.map((g) => g.minWan));
     const maxAll = Math.max(...gens.map((g) => g.maxWan));
-    const spreadNote = gens.length > 1 ? ` · 全世代價差 ${minAll}–${maxAll} 萬` : '';
-    el.resultTradeInRange.textContent = `參考車商收購約 NT$ ${tradeLow}–${tradeHigh} 萬${spreadNote}`;
+    const spreadTxt = gens.length > 1 ? ` · 全世代 ${minAll}–${maxAll} 萬` : '';
+    el.resultTradeInRange.textContent = `車商收購約 NT$ ${fmt(tradeLow)}–${fmt(tradeHigh)} 萬（${spreadNote}）${spreadTxt}`;
   }
 
   const advice = getSafeDistanceAdvice(low, high);

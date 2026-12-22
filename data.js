@@ -4178,6 +4178,98 @@ export function getOriginalNewCarPriceRange(car, pickedGen = null) {
   return { low, high, isCurated: false };
 }
 
+function roundWan(value) {
+  if (value < 30) return Math.round(value * 10) / 10;
+  return Math.round(value);
+}
+
+/**
+ * 台灣市場殘值精算模型（區分車齡、品牌流通度、EV／超跑級距、里程與車況）
+ * - 回傳：{ low, high, mid, tradeLow, tradeHigh, spreadNote, newRange, retentionPct, isCapped }
+ */
+export function computeResidualValuation(car, pickedGen = null, mileage = 'mid', condition = 'good') {
+  const gen = pickedGen || getCarGenerations(car).slice(-1)[0];
+  const baseLow = Number(gen?.minWan ?? car?.minWan ?? 50);
+  const baseHigh = Math.max(baseLow + 2, Number(gen?.maxWan ?? car?.maxWan ?? 70));
+  const baseMid = (baseLow + baseHigh) / 2;
+
+  const refYear = parseRefYear(gen?.label || car?.yearRange, 2022);
+  const age = Math.max(0, 2026 - refYear);
+  const brand = car?.brand || '';
+  const isRareOrSuper = car?.rarity === 'SSR' || baseMid >= 500;
+  const isEv = Boolean(car?.isEv) || /EV|Model |Taycan|EQ|i4|iX|Ioniq|ID\./i.test(`${car?.model || ''}`);
+
+  const highLiquidity = new Set(['Toyota', 'Lexus', 'Honda', 'Mazda', 'Suzuki', 'Subaru']);
+  const euroLuxury = new Set(['BMW', 'Mercedes-Benz', 'Audi', 'Volvo', 'Land Rover', 'Jaguar', 'Maserati', 'Alfa Romeo', 'Volkswagen', 'Škoda', 'Peugeot', 'Citroën', 'MINI', 'Opel']);
+
+  // 1. 依車齡調整里程與車況敏感度
+  let mMult = MILEAGE_FACTORS[mileage]?.mult ?? 1;
+  if (mileage === 'high') {
+    mMult = age <= 4 ? (isEv ? 0.82 : 0.85) : age >= 12 ? 0.92 : 0.88;
+  } else if (mileage === 'low') {
+    mMult = age <= 4 ? 1.06 : age >= 12 ? 1.12 : 1.08;
+  }
+
+  let cMult = CONDITION_FACTORS[condition]?.mult ?? 1;
+  if (condition === 'mint') {
+    cMult = age >= 12 ? 1.14 : isRareOrSuper ? 1.09 : 1.06;
+  } else if (condition === 'fair') {
+    cMult = age >= 12 ? 0.8 : euroLuxury.has(brand) ? 0.82 : 0.86;
+  }
+
+  let low = Math.max(2.5, baseLow * mMult * cMult);
+  let high = Math.max(low + (low < 30 ? 1.5 : 2), baseHigh * mMult * cMult);
+
+  // 2. 一般非限量車款，不超過當年新車價上限（避免低里程＋極新算出比新車還貴）
+  const newRange = getOriginalNewCarPriceRange(car, gen);
+  let isCapped = false;
+  if (!isRareOrSuper && age >= 1 && newRange.high > 0) {
+    const cap = age <= 2 ? newRange.high * 0.97 : newRange.high * 0.93;
+    if (high > cap) {
+      high = Math.max(baseLow, cap);
+      isCapped = true;
+    }
+    if (low > high * 0.92) {
+      low = Math.max(2.5, high * 0.82);
+    }
+  }
+
+  low = roundWan(low);
+  high = roundWan(high);
+  if (high <= low) high = roundWan(low + (low < 30 ? 1.5 : 2));
+  const mid = roundWan((low + high) / 2);
+
+  // 3. 依品牌流通性區分車商收購折讓空間
+  let tradeLowRatio = 0.82;
+  let tradeHighRatio = 0.87;
+  let spreadNote = '一般行情折讓';
+  if (highLiquidity.has(brand) && !isRareOrSuper) {
+    tradeLowRatio = 0.86;
+    tradeHighRatio = 0.91;
+    spreadNote = '高流通日系車折讓較窄';
+  } else if (isEv) {
+    tradeLowRatio = 0.78;
+    tradeHighRatio = 0.84;
+    spreadNote = '電動車折讓較寬';
+  } else if (isRareOrSuper) {
+    tradeLowRatio = 0.85;
+    tradeHighRatio = 0.92;
+    spreadNote = '稀有／超跑視車源議價';
+  } else if (euroLuxury.has(brand)) {
+    tradeLowRatio = 0.79;
+    tradeHighRatio = 0.85;
+    spreadNote = '歐系／進口車折讓較寬';
+  }
+
+  const tradeLow = roundWan(Math.max(2, low * tradeLowRatio));
+  const tradeHigh = roundWan(Math.max(tradeLow + (tradeLow < 30 ? 1 : 2), high * tradeHighRatio));
+
+  const newMid = (newRange.low + newRange.high) / 2;
+  const retentionPct = newMid > 0 ? Math.round((mid / newMid) * 100) : 0;
+
+  return { low, high, mid, tradeLow, tradeHigh, spreadNote, newRange, retentionPct, isCapped };
+}
+
 /**
  * 產生簡潔、俐落的幾何車尾插畫 SVG Data URL（供示範與無外部圖檔的圖鑑卡片使用）
  */
