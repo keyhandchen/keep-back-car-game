@@ -493,7 +493,7 @@ function openCropDialog(file) {
         }
       }
 
-      function renderExport(outW = 512, quality = 0.68, applyMask = false) {
+      function renderExport(outW = 768, quality = 0.78, applyMask = false) {
         const outH = Math.round((outW * canvas.height) / canvas.width);
         const out = document.createElement('canvas');
         out.width = outW;
@@ -575,15 +575,15 @@ function openCropDialog(file) {
       const onSkip = async () => {
         cleanup();
         try {
-          const clean = await compressImageFile(file, 512, 0.68);
+          const clean = await compressImageFile(file, 768, 0.78);
           resolve({ aiUrl: clean, storedUrl: renderExport(560, 0.74, true) });
         } catch {
           resolve(null);
         }
       };
       const onConfirm = () => {
-        // AI 辨識用 512px 極速壓縮圖（約 25–40KB，大幅縮短 4G/5G 上傳與視覺編碼時間）
-        const aiUrl = renderExport(512, 0.68, false);
+        // 平衡速度與辨識率：768px / 0.78 確保廠徽與銘牌文字清晰可讀
+        const aiUrl = renderExport(768, 0.78, false);
         const storedUrl = renderExport(560, 0.74, true);
         cleanup();
         resolve({ aiUrl, storedUrl });
@@ -843,11 +843,18 @@ function findCatalogMatch(brand, model, yearRange) {
   return bestScore >= 60 ? best : null;
 }
 
-// 選填 Gemini API Key 時呼叫真實多模態辨識（極速 5 秒模式：短 JSON Key + 4.5s 逾時 + 本機圖鑑補齊特徵）
+// 選填 Gemini API Key 時呼叫真實多模態辨識（高準確率 + 快速短 JSON 輸出）
 async function recognizeWithGemini(dataUrls, apiKey) {
   const urls = Array.isArray(dataUrls) ? dataUrls : [dataUrls];
-  const prompt =
-    '台灣汽車辨識(銘牌優先，無性能徽章勿猜性能版)。只回純JSON，b=品牌,m=車型,g=世代,y=年份區間,r=N|R|SR|SSR,w=[最低萬,最高萬],c=信心25-98,p=車牌[ymin,xmin,ymax,xmax]0-1000整數(無則null)：{"b":"","m":"","g":"","y":"2019-2024","r":"N","w":[50,68],"c":85,"p":[0,0,0,0]}';
+  const prompt = [
+    '你是台灣汽車(含1986–2026老車與EV電動車)辨識專家。請依序判斷：',
+    '1.優先讀出車尾廠徽與銘牌/副標文字(例如 CEFIRO、V6 24V、ALTIS、RAV4、GTI、Hybrid、EV)，若文字清楚必須以文字為準。',
+    '2.再比對尾燈造型、後保桿反光片、貫穿飾條與車側窗框比例。',
+    '3.看有無排氣管區分油車/電動車；沒有明確性能徽章勿猜性能版。',
+    '4.同時精準標出車牌位置 p:[ymin,xmin,ymax,xmax]（0-1000整數，沒看到車牌填null）。',
+    '只回傳純JSON(短欄位加速)：b=品牌,m=車型,g=世代,y=年份區間,r=N|R|SR|SSR,w=[台灣二手最低萬,最高萬],c=信心25-98,p=車牌框：',
+    '{"b":"","m":"","g":"","y":"2019-2024","r":"N","w":[50,68],"c":85,"p":[0,0,0,0]}',
+  ].join('\n');
 
   const imageParts = urls.map((u) => {
     const mimeMatch = u.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,/);
@@ -859,7 +866,7 @@ async function recognizeWithGemini(dataUrls, apiKey) {
   const parts = [{ text: prompt }, ...imageParts];
 
   const preferred = getAiModel();
-  // 只在 404（模型下架）時自動降級到備援；超時／503 直接快速結束避免拖過 5 秒
+  // 只在 404（模型下架）時自動降級到備援；超時／503 直接快速結束
   const candidatesOrder =
     preferred === 'gemini-3.5-flash-lite'
       ? [preferred]
@@ -869,7 +876,7 @@ async function recognizeWithGemini(dataUrls, apiKey) {
   let firstErr = null;
   for (const modelName of candidatesOrder) {
     try {
-      parsed = await callGeminiOnce(modelName, parts, apiKey, true, 4500);
+      parsed = await callGeminiOnce(modelName, parts, apiKey, true, 6500);
       if (modelName !== preferred) {
         localStorage.setItem(AI_MODEL_STORAGE, modelName);
         updateAiModeNote();
