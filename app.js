@@ -189,14 +189,31 @@ function addPoints(amount) {
   saveState();
 }
 
+function formatWanUnit(n) {
+  if (n >= 10000) {
+    const yi = n / 10000;
+    return `${Number.isInteger(yi) ? yi : yi.toFixed(yi >= 10 ? 1 : 2)}億`;
+  }
+  return Number.isInteger(n) ? `${n}萬` : `${n.toFixed(1)}萬`;
+}
+
+function formatWanRangeText(low, high) {
+  if (low >= 10000 || high >= 10000) {
+    const l = (low / 10000).toFixed(low % 10000 === 0 ? 0 : 1);
+    const h = (high / 10000).toFixed(high % 10000 === 0 ? 0 : 1);
+    return `NT$ ${l}–${h} 億`;
+  }
+  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
+  return `NT$ ${fmt(low)}–${fmt(high)} 萬`;
+}
+
 function formatWanRange(car, mileage = 'mid', condition = 'good', genKey = null, trimKey = null) {
   const gens = getCarGenerations(car);
   const pickedGen = (genKey && gens.find((g) => g.key === genKey)) || gens[gens.length - 1];
   const val = computeResidualValuation(car, pickedGen, mileage, condition, trimKey);
-  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   return {
     ...val,
-    text: `NT$ ${fmt(val.low)}–${fmt(val.high)} 萬`,
+    text: formatWanRangeText(val.low, val.high),
     genLabel: pickedGen.label,
     genKey: pickedGen.key,
   };
@@ -282,6 +299,8 @@ const el = {
   confirmCropBtn: document.getElementById('confirmCropBtn'),
 
   resultDialog: document.getElementById('resultDialog'),
+  resultModalBody: document.getElementById('resultModalBody'),
+  notCarBox: document.getElementById('notCarBox'),
   closeResultBtn: document.getElementById('closeResultBtn'),
   deleteCarBtn: document.getElementById('deleteCarBtn'),
   doneResultBtn: document.getElementById('doneResultBtn'),
@@ -873,12 +892,13 @@ function findCatalogMatch(brand, model, yearRange) {
 async function recognizeWithGemini(dataUrls, apiKey) {
   const urls = Array.isArray(dataUrls) ? dataUrls : [dataUrls];
   const prompt = [
-    '你是台灣汽車(含1986–2026老車與EV電動車)辨識專家。請嚴格依序判斷：',
-    '1.先精讀廠徽與車尾銘牌/排氣量/副標文字(如 CEFIRO、V6 24V、SENTRA、ALTIS、CAMRY、CIVIC、RAV4、CR-V、CX-5、GTI、Hybrid、EV)，有文字一律以文字為準。',
-    '2.比對尾燈造型、紅色反光飾板、貫穿式尾飾條、牌照框位置(尾門或後保桿)、C柱與後檔角度。',
-    '3.勿因常見度盲猜 Corolla Altis；特別區分：90-00s方正房車與寬橫條紅色尾飾板(如 Cefiro A32/A33、Camry、Galant、Accord)、Model 3 vs Model Y(尾門高度與掀背比例)、RAV4 vs CR-V vs CX-5。',
+    '你是台灣交通工具(含1986–2026汽車、EV電動車、以及捷運與輕軌車頭)辨識專家。請嚴格依序判斷：',
+    '0.如果照片主體不是汽車、也不是捷運或輕軌(例如人、食物、寵物、風景、建築、玩具、文件等)，請直接回傳 {"b":"NONE","m":"NOT_VEHICLE"}。',
+    '1.若為台灣捷運或輕軌車頭(如 台北捷運高運量、台北捷運文湖線、新北捷運環狀線、淡海/安坑輕軌、桃園機場捷運、台中捷運綠線、高雄捷運紅橘線、高雄輕軌)，b請填系統中文名(如 台北捷運)，m填車型中文名。',
+    '2.若為汽車，先精讀廠徽與銘牌/副標文字(CEFIRO、V6 24V、ALTIS、CAMRY、CIVIC、RAV4、CR-V、CX-5、GTI、Hybrid、EV)，有文字一律以文字為準。',
+    '3.勿因常見度盲猜 Corolla Altis；區分90-00s方正房車寬橫條尾飾板(Cefiro A32/A33、Camry、Galant、Accord)、Model 3 vs Model Y、RAV4 vs CR-V vs CX-5。',
     '4.看有無排氣管區分油車/EV；無明確性能徽章勿猜性能版；同時精準標出車牌框 p:[ymin,xmin,ymax,xmax]（0-1000整數，無則null）。',
-    '只回傳純JSON(短欄位加速)：b=英文品牌,m=英文車型,g=世代,y=年份區間,r=N|R|SR|SSR,w=[台灣二手最低萬,最高萬],c=信心25-98,p=車牌框：',
+    '只回傳純JSON(短欄位加速)：b=品牌/系統,m=車型,g=世代,y=年份區間,r=N|R|SR|SSR,w=[最低萬,最高萬],c=信心25-98,p=車牌框：',
     '{"b":"","m":"","g":"","y":"2019-2024","r":"N","w":[50,68],"c":85,"p":[0,0,0,0]}',
   ].join('\n');
 
@@ -923,6 +943,13 @@ async function recognizeWithGemini(dataUrls, apiKey) {
   // 兼容極短欄位（b/m/g/y/r/w/c/p）與標準完整欄位
   const brand = parsed.b ?? parsed.brand ?? '';
   const model = parsed.m ?? parsed.model ?? '';
+  if (
+    String(brand).toUpperCase() === 'NONE' ||
+    String(model).toUpperCase() === 'NOT_VEHICLE' ||
+    parsed.notCar === true
+  ) {
+    return { notCar: true };
+  }
   const generation = parsed.g ?? parsed.generation ?? '';
   const yearRange = parsed.y ?? parsed.yearRange ?? '';
   const rarity = parsed.r ?? parsed.rarity ?? 'R';
@@ -1013,13 +1040,19 @@ async function runScanFlow({ isDemo = false, file = null }) {
   let usedSimulationForUpload = false;
   let detectedPlateBox = null;
 
+  let isNotCar = false;
+
   if (!isDemo && uploadedDataUrl && getApiKey()) {
     try {
       const result = await recognizeWithGemini([uploadedDataUrl], getApiKey());
-      pickedCar = result.car;
-      confidence = result.confidence;
-      candidates = result.candidates;
-      detectedPlateBox = result.plateBox || null;
+      if (result?.notCar) {
+        isNotCar = true;
+      } else {
+        pickedCar = result.car;
+        confidence = result.confidence;
+        candidates = result.candidates;
+        detectedPlateBox = result.plateBox || null;
+      }
     } catch (err) {
       usedFallback = true;
       apiErrorMsg = err?.message || 'API 呼叫失敗';
@@ -1040,6 +1073,11 @@ async function runScanFlow({ isDemo = false, file = null }) {
   clearInterval(timerId);
   const elapsedSec = ((performance.now() - scanStart) / 1000).toFixed(1);
   el.scanDialog.close();
+
+  if (isNotCar) {
+    openNotCarModal();
+    return;
+  }
 
   if (usedFallback) {
     showToast(`AI API 呼叫失敗：${apiErrorMsg}`);
@@ -1275,6 +1313,15 @@ function swapActiveCarTo(newCar, { rewardAssist = false } = {}) {
 }
 
 function openResultModal(ctx) {
+  if (el.resultModalBody) {
+    el.resultModalBody.classList.remove('is-not-car');
+  }
+  if (el.notCarBox) {
+    el.notCarBox.hidden = true;
+  }
+  if (el.doneResultBtn) {
+    el.doneResultBtn.textContent = '收入車庫圖鑑';
+  }
   const { car, isNew, photoDataUrl, receipt, allowManualCorrection, confidence, candidates } = ctx;
   const entry = state.garage[car.id];
   const rarityInfo = RARITY_META[car.rarity] || RARITY_META.N;
@@ -1471,18 +1518,32 @@ function populateManualCarSelect(selectedCarId, filterText = '') {
   }
 }
 
+function openNotCarModal() {
+  if (el.resultModalBody) {
+    el.resultModalBody.classList.add('is-not-car');
+  }
+  if (el.notCarBox) {
+    el.notCarBox.hidden = false;
+  }
+  if (el.doneResultBtn) {
+    el.doneResultBtn.textContent = '知道了';
+  }
+  if (!el.resultDialog.open) {
+    el.resultDialog.showModal();
+  }
+}
+
 function populateTrimSelect(car, pickedGen, preferredTrimKey = null) {
   if (!el.trimSelect) return;
   const trims = getCarTrims(car, pickedGen);
-  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   el.trimSelect.innerHTML = '';
   for (const t of trims) {
     const opt = document.createElement('option');
     opt.value = t.key;
-    opt.textContent = `${t.label} — NT$ ${fmt(t.minWan)}–${fmt(t.maxWan)} 萬`;
+    opt.textContent = `${t.label} — ${formatWanRangeText(t.minWan, t.maxWan)}`;
     el.trimSelect.appendChild(opt);
   }
-  const fallbackKey = trims[Math.min(1, trims.length - 1)]?.key || '';
+  const fallbackKey = car?.isTransit ? trims[0]?.key || '' : trims[Math.min(1, trims.length - 1)]?.key || '';
   el.trimSelect.value =
     preferredTrimKey && trims.some((t) => t.key === preferredTrimKey)
       ? preferredTrimKey
@@ -1498,19 +1559,26 @@ function updateResultPricePreview() {
   const condition = el.conditionSelect.value;
   const val = formatWanRange(car, mileage, condition, genKey, trimKey);
   const { low, high, text, tradeLow, tradeHigh, spreadNote, newRange, retentionPct } = val;
-  const fmt = (n) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
   el.resultPriceRange.textContent = text;
   const gens = getCarGenerations(car);
   if (el.resultNewPriceRange) {
-    const labelPrefix = newRange.isCurated ? '當年新車參考價' : '當年新車價（估）';
-    const pctNote = retentionPct > 0 && retentionPct <= 150 ? ` · 保值約 ${retentionPct}%` : '';
-    el.resultNewPriceRange.textContent = `${labelPrefix} NT$ ${newRange.low}–${newRange.high} 萬${pctNote}`;
+    const labelPrefix = car?.isTransit
+      ? '單列採購參考造價'
+      : newRange.isCurated
+        ? '當年新車參考價'
+        : '當年新車價（估）';
+    const pctNote = !car?.isTransit && retentionPct > 0 && retentionPct <= 150 ? ` · 保值約 ${retentionPct}%` : '';
+    el.resultNewPriceRange.textContent = `${labelPrefix} ${formatWanRangeText(newRange.low, newRange.high)}${pctNote}`;
   }
   if (el.resultTradeInRange) {
-    const minAll = Math.min(...gens.map((g) => g.minWan));
-    const maxAll = Math.max(...gens.map((g) => g.maxWan));
-    const spreadTxt = gens.length > 1 ? ` · 全世代 ${minAll}–${maxAll} 萬` : '';
-    el.resultTradeInRange.textContent = `車商收購約 NT$ ${fmt(tradeLow)}–${fmt(tradeHigh)} 萬（${spreadNote}）${spreadTxt}`;
+    if (car?.isTransit) {
+      el.resultTradeInRange.textContent = '公共軌道運輸車輛依招標編組與規格估算（僅供娛樂參考）';
+    } else {
+      const minAll = Math.min(...gens.map((g) => g.minWan));
+      const maxAll = Math.max(...gens.map((g) => g.maxWan));
+      const spreadTxt = gens.length > 1 ? ` · 全世代 ${formatWanUnit(minAll)}–${formatWanUnit(maxAll)}` : '';
+      el.resultTradeInRange.textContent = `車商收購約 ${formatWanRangeText(tradeLow, tradeHigh)}（${spreadNote}）${spreadTxt}`;
+    }
   }
 
   const advice = getSafeDistanceAdvice(low, high);
@@ -2624,7 +2692,7 @@ function updateStage3DCar(car, options = {}) {
   const advice = getSafeDistanceAdvice(low, high);
 
   if (el.hudLeadMeta) {
-    el.hudLeadMeta.textContent = `${car.yearRange} · NT$ ${low}–${high} 萬`;
+    el.hudLeadMeta.textContent = `${car.yearRange} · ${formatWanRangeText(low, high)}`;
   }
   if (el.hudLeadName) {
     el.hudLeadName.textContent = `${car.brand} ${car.model}`;

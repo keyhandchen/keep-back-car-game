@@ -1693,6 +1693,61 @@ label {
 }
 
 /* Result Modal */
+.not-car-box {
+  padding: 28px 18px 24px;
+  text-align: center;
+  background: var(--bg);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-md);
+}
+
+.not-car-badge {
+  display: inline-block;
+  padding: 6px 18px;
+  border-radius: var(--radius-pill);
+  background: var(--accent);
+  color: #ffffff;
+  font-size: 26px;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  margin-bottom: 12px;
+}
+
+.not-car-title {
+  margin: 0 0 6px;
+  font-size: 18px;
+  font-weight: 900;
+  color: var(--ink);
+}
+
+.not-car-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink-secondary);
+  line-height: 1.55;
+}
+
+/* 非車類圖片時，隱藏下方全部車款內容 */
+.result-modal.is-not-car .result-media-tabs,
+.result-modal.is-not-car #result3dWrap,
+.result-modal.is-not-car #resultCompareWrap,
+.result-modal.is-not-car #resultPhotoWrap,
+.result-modal.is-not-car .sim-warning,
+.result-modal.is-not-car .candidates-box,
+.result-modal.is-not-car .rescan-box,
+.result-modal.is-not-car .result-head,
+.result-modal.is-not-car .distance-banner,
+.result-modal.is-not-car .points-receipt,
+.result-modal.is-not-car .adjust-box,
+.result-modal.is-not-car .clue-box,
+.result-modal.is-not-car .correct-row,
+.result-modal.is-not-car #deleteCarBtn,
+.result-modal.is-not-car #resultRarityPill,
+.result-modal.is-not-car #resultUnlockTag,
+.result-modal.is-not-car #resultConfidencePill {
+  display: none !important;
+}
+
 .result-top {
   display: flex;
   align-items: center;

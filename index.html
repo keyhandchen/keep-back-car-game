@@ -332,12 +332,19 @@
 
   <!-- 開卡結果 / 圖鑑詳情 Modal -->
   <dialog class="modal" id="resultDialog" aria-labelledby="resultTitle">
-    <div class="modal-body result-modal">
+    <div class="modal-body result-modal" id="resultModalBody">
       <div class="result-top">
         <span class="rarity-pill" id="resultRarityPill">R</span>
         <span class="result-tag" id="resultUnlockTag">新圖鑑解鎖</span>
         <span class="confidence-pill" id="resultConfidencePill" hidden>信心度 82%</span>
         <button type="button" class="icon-close" id="closeResultBtn" aria-label="關閉視窗">關閉</button>
+      </div>
+
+      <!-- 非車類圖片提示畫面 -->
+      <div class="not-car-box" id="notCarBox" hidden>
+        <div class="not-car-badge">我要車車</div>
+        <h2 class="not-car-title">這不是車子啦！</h2>
+        <p class="not-car-desc">請拍攝汽車車尾／車側，或捷運／輕軌車頭，才能幫你辨識車型與估算行情喔。</p>
       </div>
 
       <div class="result-media-tabs" role="tablist" aria-label="預覽方式">
