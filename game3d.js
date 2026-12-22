@@ -285,8 +285,9 @@ export function initGame3D(container) {
     fog: false,
     depthWrite: false,
   });
-  const moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2), moonMat);
-  moonMesh.position.set(-14, 13.5, -64);
+  const moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(8.8, 8.8), moonMat);
+  moonMesh.position.set(11, 14.8, -64);
+  moonMesh.renderOrder = 2;
   scene.add(moonMesh);
 
   // Daytime/dusk soft clouds
@@ -826,6 +827,10 @@ export function initGame3D(container) {
         cg.position.x += dt * 0.35;
         if (cg.position.x > 42) cg.position.x = -42;
       }
+    }
+
+    if (moonMesh.visible) {
+      moonMesh.lookAt(camera.position);
     }
 
     carPivot.position.z += (targetCarZ - carPivot.position.z) * Math.min(1, dt * 4.5);
