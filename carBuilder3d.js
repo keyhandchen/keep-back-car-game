@@ -15,7 +15,15 @@ export function isEvVehicle(car) {
 
 export function pickModelKind(car) {
   if (!car) return 'sedan';
-  if (car.body === 'coupe' || car.rarity === 'SSR') return 'supercar';
+  if (car.body === 'coupe' || (car.rarity === 'SSR' && !car.isTransit)) return 'supercar';
+  if (
+    car.body === 'wagon' ||
+    /wagon|touring|avant|combi|variant|estate|shooting\s*brake|levorg/i.test(
+      `${car.model || ''} ${car.silhouetteHint || ''}`
+    )
+  ) {
+    return 'wagon';
+  }
   if (isEvVehicle(car)) return 'ev';
   if (car.body === 'mpv') return 'mpv';
   if (car.body === 'truck') return 'truck';
@@ -28,10 +36,11 @@ export function getModelKindLabel(kind) {
   return (
     {
       sedan: '房車 Three.js 建模',
+      wagon: '旅行車 Three.js 建模',
       suv: '休旅 Three.js 建模',
       hatch: '掀背 Three.js 建模',
       mpv: '商旅 Three.js 建模',
-      truck: '貨卡 Three.js 建模',
+      truck: '皮卡貨卡 Three.js 建模',
       ev: '純電 Three.js 建模',
       supercar: '超跑 Three.js 建模',
     }[kind] || 'Three.js 建模'
@@ -715,9 +724,39 @@ export function buildProceduralCar3D(car, options = {}) {
       plateY: 0.56,
       halfW: 0.92,
       wing: false,
+      trunkLip: true,
       sharkFin: [0, 1.48, 0.54],
       mirrorY: 0.96,
       mirrorZ: -0.58,
+      doors: 4,
+    },
+    wagon: {
+      pts: [
+        [-2.28, 0.27], [-2.22, 0.62], [-1.88, 0.82], [-1.04, 0.92],
+        [-0.28, 1.42], [1.58, 1.41], [2.04, 1.24], [2.26, 0.84],
+        [2.28, 0.36], [2.08, 0.24], [-2.06, 0.24],
+      ],
+      glassPts: [
+        [-0.94, 0.96], [-0.22, 1.35], [1.52, 1.34], [1.96, 1.20], [2.08, 0.95], [-0.82, 0.92],
+      ],
+      width: 1.66,
+      glassW: 1.50,
+      wheelY: [-1.38, 1.40],
+      wheelR: 0.35,
+      wheelX: 0.90,
+      rearZ: 2.36,
+      tailY: 0.84,
+      plateY: 0.54,
+      halfW: 0.94,
+      rails: true,
+      railY: 1.49,
+      railLen: 2.28,
+      railZ: 0.62,
+      roofSpoiler: [0, 1.48, 1.98],
+      sharkFin: [0, 1.50, 1.28],
+      mirrorY: 0.96,
+      mirrorZ: -0.58,
+      doors: 4,
     },
     suv: {
       pts: [
@@ -1071,17 +1110,98 @@ export function buildProceduralCar3D(car, options = {}) {
   }
 
   if (s.rails) {
-    for (const sx of [-0.68, 0.68]) {
-      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.055, 2.05), mats.chrome);
-      rail.position.set(sx, 1.76, 0.62);
+    const ry = s.railY || 1.76;
+    const rLen = s.railLen || 2.05;
+    const rz = s.railZ || 0.62;
+    for (const sx of [-0.68 * widthScale, 0.68 * widthScale]) {
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.05, rLen), mats.chrome);
+      rail.position.set(sx, ry, rz);
       group.add(rail);
+      for (const sz of [rz - rLen * 0.4, rz, rz + rLen * 0.4]) {
+        const foot = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, 0.1), mats.trim);
+        foot.position.set(sx, ry - 0.055, sz);
+        group.add(foot);
+      }
     }
   }
 
+  // SUV 專屬防刮側裙與銀色後下護板
+  if (kind === 'suv') {
+    const skid = new THREE.Mesh(new THREE.BoxGeometry(1.12 * widthScale, 0.14, 0.08), mats.chrome);
+    skid.position.set(0, 0.31, s.rearZ + 0.01);
+    group.add(skid);
+    for (const sx of [-s.halfW * widthScale + 0.02, s.halfW * widthScale - 0.02]) {
+      const cladding = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 2.5), mats.trim);
+      cladding.position.set(sx, 0.37, 0);
+      group.add(cladding);
+    }
+  }
+
+  // 房車行李廂小鴨尾／鍍鉻飾條
+  if (s.trunkLip) {
+    const lip = new THREE.Mesh(new THREE.BoxGeometry(1.38 * widthScale, 0.035, 0.08), mats.paint);
+    lip.position.set(0, 0.99, s.rearZ - 0.1);
+    lip.rotation.x = 0.22;
+    group.add(lip);
+  }
+
+  // 皮卡專屬：高辨識度貨斗護欄、防滾架（Sports Bar）與尾門把手
   if (s.bedLiner) {
-    const liner = new THREE.Mesh(new THREE.BoxGeometry(1.64, 0.18, 1.66), mats.trim);
+    const liner = new THREE.Mesh(new THREE.BoxGeometry(1.68 * widthScale, 0.18, 1.72), mats.trim);
     liner.position.set(0, 1.12, 1.54);
     group.add(liner);
+
+    // 貨斗左右護板與防刮上沿
+    for (const sx of [-0.82 * widthScale, 0.82 * widthScale]) {
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.06, 1.78), mats.trim);
+      cap.position.set(sx, 1.24, 1.54);
+      group.add(cap);
+    }
+
+    // 車斗防滾架（Sports Bar）
+    const barMat = mats.trim;
+    const topBar = new THREE.Mesh(new THREE.CylinderGeometry(0.038, 0.038, 1.48 * widthScale, 12), barMat);
+    topBar.rotation.z = Math.PI / 2;
+    topBar.position.set(0, 1.72, 0.84);
+    group.add(topBar);
+    for (const sx of [-0.72 * widthScale, 0.72 * widthScale]) {
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.56, 12), barMat);
+      pillar.position.set(sx, 1.45, 0.84);
+      group.add(pillar);
+      const brace = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.88, 12), barMat);
+      brace.rotation.x = -0.95;
+      brace.position.set(sx, 1.46, 1.24);
+      group.add(brace);
+    }
+
+    // 尾門把手與後踏板保桿
+    const handle = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.04), mats.trim);
+    handle.position.set(0, 1.07, s.rearZ + 0.02);
+    group.add(handle);
+    const stepBumper = new THREE.Mesh(new THREE.BoxGeometry(1.76 * widthScale, 0.14, 0.2), mats.trim);
+    stepBumper.position.set(0, 0.36, s.rearZ + 0.06);
+    group.add(stepBumper);
+  }
+
+  // 車側門把與 B 柱分界飾條（外移至 ExtrudeGeometry bevel 外緣，確保 45 度與車側清晰可見）
+  const doorHandleXs =
+    s.doors === 4 || kind === 'sedan' || kind === 'wagon' || kind === 'suv' || kind === 'mpv' || kind === 'truck'
+      ? [-0.14, 0.82]
+      : [0.32];
+  const handleY = s.mirrorY ? s.mirrorY - 0.06 : 0.9;
+  const bodyOuterX = (s.width / 2 + 0.122) * widthScale;
+  const glassOuterX = (s.glassW / 2 + 0.122) * widthScale;
+  for (const sx of [-1, 1]) {
+    for (const hz of doorHandleXs) {
+      const dh = new THREE.Mesh(new THREE.BoxGeometry(0.035, 0.04, 0.18), mats.trim);
+      dh.position.set(sx * bodyOuterX, handleY, hz);
+      group.add(dh);
+    }
+    if (doorHandleXs.length === 2) {
+      const bPillar = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.36, 0.10), mats.trim);
+      bPillar.position.set(sx * glassOuterX, handleY + 0.34, 0.18);
+      group.add(bPillar);
+    }
   }
 
   if (s.sharkFin) {

@@ -47,17 +47,115 @@ const CAMERA_PRESETS = {
   side: { pos: new THREE.Vector3(6.6, 1.45, 0.35), target: new THREE.Vector3(0, 0.82, 0.0) },
 };
 
+function createSkyTexture(topHex, midHex, bottomHex) {
+  const c = document.createElement('canvas');
+  c.width = 32;
+  c.height = 256;
+  const ctx = c.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 0, 256);
+  grad.addColorStop(0.0, topHex);
+  grad.addColorStop(0.46, midHex);
+  grad.addColorStop(0.68, bottomHex);
+  grad.addColorStop(1.0, bottomHex);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 32, 256);
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
+function getCurrentTimeTheme() {
+  const h = new Date().getHours();
+  if (h >= 6 && h < 17) return 'day';
+  if (h >= 17 && h < 19) return 'dusk';
+  return 'night';
+}
+
+const TIME_THEMES = {
+  day: {
+    sky: ['#3278cf', '#83c0f2', '#e4f2ff'],
+    fogColor: 0xd9ecfb,
+    fogDensity: 0.0155,
+    groundColor: 0x8fa87e,
+    railColor: 0xc2beb6,
+    hillColor: 0x7c9cb8,
+    cityColor: 0x9bb2c7,
+    hemiTop: 0xf4f9ff,
+    hemiBot: 0x5c6e58,
+    hemiInt: 1.15,
+    sunColor: 0xfff5e0,
+    sunInt: 1.65,
+    sunPos: [10, 18, 12],
+    rimColor: 0xbddaff,
+    rimInt: 0.55,
+    exposure: 1.08,
+    lampColor: 0xe6e6e0,
+    lampGlowOpacity: 0.0,
+    starsVisible: false,
+    moonVisible: false,
+    cloudsVisible: true,
+  },
+  dusk: {
+    sky: ['#2a396c', '#cf6e48', '#fad092'],
+    fogColor: 0xe3a878,
+    fogDensity: 0.018,
+    groundColor: 0x6f6858,
+    railColor: 0x9a8f82,
+    hillColor: 0x68526e,
+    cityColor: 0x524058,
+    hemiTop: 0xffd2a6,
+    hemiBot: 0x453a44,
+    hemiInt: 0.85,
+    sunColor: 0xffa860,
+    sunInt: 1.35,
+    sunPos: [-12, 6, -18],
+    rimColor: 0xffc796,
+    rimInt: 0.75,
+    exposure: 1.02,
+    lampColor: 0xffdc96,
+    lampGlowOpacity: 0.22,
+    starsVisible: false,
+    moonVisible: false,
+    cloudsVisible: true,
+  },
+  night: {
+    sky: ['#050a18', '#0f1c3b', '#1c2f57'],
+    fogColor: 0x101c36,
+    fogDensity: 0.022,
+    groundColor: 0x18212e,
+    railColor: 0x4c5360,
+    hillColor: 0x121d33,
+    cityColor: 0x0d1526,
+    hemiTop: 0x3b588f,
+    hemiBot: 0x11151d,
+    hemiInt: 0.65,
+    sunColor: 0x8fb0e8,
+    sunInt: 0.62,
+    sunPos: [-8, 16, -10],
+    rimColor: 0xffb366,
+    rimInt: 0.45,
+    exposure: 1.22,
+    lampColor: 0xffdf99,
+    lampGlowOpacity: 0.42,
+    starsVisible: true,
+    moonVisible: true,
+    cloudsVisible: false,
+  },
+};
+
 export function initGame3D(container) {
   if (!container) return null;
 
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0xece6da);
-  scene.fog = new THREE.Fog(0xece6da, 20, 62);
+  const initialThemeName = getCurrentTimeTheme();
+  const initTheme = TIME_THEMES[initialThemeName];
+  scene.background = new THREE.Color(initTheme.fogColor);
+  scene.fog = new THREE.FogExp2(initTheme.fogColor, initTheme.fogDensity);
 
   const width = container.clientWidth || 390;
   const height = container.clientHeight || 320;
 
-  const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 120);
+  const camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 160);
   camera.position.copy(CAMERA_PRESETS.rear.pos);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -66,12 +164,68 @@ export function initGame3D(container) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  renderer.toneMappingExposure = initTheme.exposure;
   container.appendChild(renderer.domElement);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
   pmrem.dispose();
+
+  // Gradient sky dome
+  const skyGeo = new THREE.SphereGeometry(95, 24, 16);
+  const skyMat = new THREE.MeshBasicMaterial({
+    map: createSkyTexture(...initTheme.sky),
+    side: THREE.BackSide,
+    fog: false,
+    depthWrite: false,
+  });
+  const skyDome = new THREE.Mesh(skyGeo, skyMat);
+  scene.add(skyDome);
+
+  // Night starfield
+  const starPositions = new Float32Array(260 * 3);
+  for (let i = 0; i < 260; i += 1) {
+    const theta = Math.random() * Math.PI * 2;
+    const phi = Math.random() * Math.PI * 0.42;
+    const r = 82;
+    starPositions[i * 3] = Math.sin(phi) * Math.cos(theta) * r;
+    starPositions[i * 3 + 1] = Math.cos(phi) * r + 8;
+    starPositions[i * 3 + 2] = Math.sin(phi) * Math.sin(theta) * r;
+  }
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+  const starPoints = new THREE.Points(
+    starGeo,
+    new THREE.PointsMaterial({ color: 0xf6f8ff, size: 0.55, transparent: true, opacity: 0.9, fog: false })
+  );
+  scene.add(starPoints);
+
+  // Night moon disc
+  const moonMesh = new THREE.Mesh(
+    new THREE.CircleGeometry(3.2, 24),
+    new THREE.MeshBasicMaterial({ color: 0xfff5d6, fog: false })
+  );
+  moonMesh.position.set(-22, 28, -72);
+  scene.add(moonMesh);
+
+  // Daytime/dusk soft clouds
+  const clouds = [];
+  const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.72, fog: false });
+  const cloudGroup = new THREE.Group();
+  for (let i = 0; i < 8; i += 1) {
+    const cg = new THREE.Group();
+    const puffs = 3 + (i % 2);
+    for (let p = 0; p < puffs; p += 1) {
+      const puff = new THREE.Mesh(new THREE.SphereGeometry(2.0 + (p % 2) * 0.9, 10, 8), cloudMat);
+      puff.scale.set(1.8, 0.55, 1.0);
+      puff.position.set((p - 1.2) * 2.4, (p % 2) * 0.55, 0);
+      cg.add(puff);
+    }
+    cg.position.set((i % 2 === 0 ? -1 : 1) * (10 + (i * 7) % 28), 16 + (i % 3) * 4.5, -58 + (i * 9) % 45);
+    cloudGroup.add(cg);
+    clouds.push(cg);
+  }
+  scene.add(cloudGroup);
 
   const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
@@ -84,11 +238,11 @@ export function initGame3D(container) {
   controls.target.copy(CAMERA_PRESETS.rear.target);
 
   // Lights
-  const hemi = new THREE.HemisphereLight(0xfffaf0, 0x706c64, 1.0);
+  const hemi = new THREE.HemisphereLight(initTheme.hemiTop, initTheme.hemiBot, initTheme.hemiInt);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff2dc, 1.5);
-  sun.position.set(8, 14, 10);
+  const sun = new THREE.DirectionalLight(initTheme.sunColor, initTheme.sunInt);
+  sun.position.set(...initTheme.sunPos);
   sun.castShadow = true;
   sun.shadow.mapSize.set(1024, 1024);
   sun.shadow.camera.near = 2;
@@ -100,15 +254,13 @@ export function initGame3D(container) {
   sun.shadow.camera.bottom = -d;
   scene.add(sun);
 
-  const rim = new THREE.DirectionalLight(0xffcab0, 0.65);
+  const rim = new THREE.DirectionalLight(initTheme.rimColor, initTheme.rimInt);
   rim.position.set(-6, 5, -9);
   scene.add(rim);
 
   // Ground & asphalt road
-  const ground = new THREE.Mesh(
-    new THREE.PlaneGeometry(140, 140),
-    new THREE.MeshStandardMaterial({ color: 0xd9d2c4, roughness: 0.96, metalness: 0.0 })
-  );
+  const groundMat = new THREE.MeshStandardMaterial({ color: initTheme.groundColor, roughness: 0.96, metalness: 0.0 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.02;
   ground.receiveShadow = true;
@@ -116,14 +268,14 @@ export function initGame3D(container) {
 
   const roadTex = createAsphaltTexture();
   const road = new THREE.Mesh(
-    new THREE.PlaneGeometry(8.8, 120),
+    new THREE.PlaneGeometry(8.8, 130),
     new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88, metalness: 0.06 })
   );
   road.rotation.x = -Math.PI / 2;
   road.receiveShadow = true;
   scene.add(road);
 
-  const edgeGeo = new THREE.PlaneGeometry(0.16, 120);
+  const edgeGeo = new THREE.PlaneGeometry(0.16, 130);
   const edgeMat = new THREE.MeshBasicMaterial({ color: 0xf4f2ed });
   for (const sx of [-3.95, 3.95]) {
     const line = new THREE.Mesh(edgeGeo, edgeMat);
@@ -135,22 +287,22 @@ export function initGame3D(container) {
   const dashes = [];
   const dashGeo = new THREE.PlaneGeometry(0.14, 1.8);
   const dashMat = new THREE.MeshBasicMaterial({ color: 0xf2ede2, transparent: true, opacity: 0.85 });
-  for (let i = 0; i < 16; i += 1) {
+  for (let i = 0; i < 18; i += 1) {
     const dashL = new THREE.Mesh(dashGeo, dashMat);
     dashL.rotation.x = -Math.PI / 2;
-    dashL.position.set(-1.35, 0.012, -32 + i * 4.6);
+    dashL.position.set(-1.35, 0.012, -38 + i * 4.6);
     scene.add(dashL);
     dashes.push(dashL);
 
     const dashR = new THREE.Mesh(dashGeo, dashMat);
     dashR.rotation.x = -Math.PI / 2;
-    dashR.position.set(1.35, 0.012, -32 + i * 4.6);
+    dashR.position.set(1.35, 0.012, -38 + i * 4.6);
     scene.add(dashR);
     dashes.push(dashR);
   }
 
-  const railGeo = new THREE.BoxGeometry(0.18, 0.42, 120);
-  const railMat = new THREE.MeshStandardMaterial({ color: 0xb7b1a5, roughness: 0.55, metalness: 0.4 });
+  const railGeo = new THREE.BoxGeometry(0.18, 0.42, 130);
+  const railMat = new THREE.MeshStandardMaterial({ color: initTheme.railColor, roughness: 0.55, metalness: 0.4 });
   for (const sx of [-4.6, 4.6]) {
     const rail = new THREE.Mesh(railGeo, railMat);
     rail.position.set(sx, 0.42, 0);
@@ -159,9 +311,78 @@ export function initGame3D(container) {
     scene.add(rail);
   }
 
+  // Distant layered mountains & skyline for atmospheric depth (景深)
+  const hillMat = new THREE.MeshStandardMaterial({ color: initTheme.hillColor, roughness: 1.0, metalness: 0.0 });
+  const hillsGroup = new THREE.Group();
+  const hillSpecs = [
+    [-26, 6.5, -54, 14, 13], [-12, 8.2, -62, 18, 16], [8, 7.2, -60, 16, 15],
+    [25, 6.0, -52, 15, 12], [-34, 4.8, -38, 11, 10], [34, 5.2, -40, 12, 11],
+  ];
+  for (const [hx, hy, hz, rad, heightH] of hillSpecs) {
+    const hill = new THREE.Mesh(new THREE.ConeGeometry(rad, heightH, 7), hillMat);
+    hill.position.set(hx, hy * 0.65, hz);
+    hill.rotation.y = hx * 0.1;
+    hillsGroup.add(hill);
+  }
+  scene.add(hillsGroup);
+
+  const cityMat = new THREE.MeshBasicMaterial({ color: initTheme.cityColor });
+  const cityGroup = new THREE.Group();
+  const cityWinMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
+  const cityWindows = [];
+  for (let i = 0; i < 14; i += 1) {
+    const bx = -24 + i * 3.7 + (i % 2) * 0.8;
+    if (Math.abs(bx) < 6.2) continue;
+    const bh = 4 + ((i * 7) % 9);
+    const bw = 2.0 + (i % 3) * 0.9;
+    const bldg = new THREE.Mesh(new THREE.BoxGeometry(bw, bh, 2.5), cityMat);
+    bldg.position.set(bx, bh / 2 - 0.1, -46 - (i % 3) * 5);
+    cityGroup.add(bldg);
+    for (let w = 0; w < 3; w += 1) {
+      const win = new THREE.Mesh(new THREE.PlaneGeometry(0.45, 0.32), cityWinMat);
+      win.position.set(bx + (w - 1) * 0.55, 1.8 + ((i + w * 2) % Math.max(1, Math.floor(bh - 2))), bldg.position.z + 1.28);
+      cityGroup.add(win);
+      cityWindows.push(win);
+    }
+  }
+  scene.add(cityGroup);
+
+  // Roadside trees passing in parallax
+  const trees = [];
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x544032, roughness: 0.95 });
+  const foliageMat = new THREE.MeshStandardMaterial({ color: 0x3b6e3f, roughness: 0.9 });
+  for (let i = 0; i < 12; i += 1) {
+    const tg = new THREE.Group();
+    const side = i % 2 === 0 ? -1 : 1;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.18, 1.5, 6), trunkMat);
+    trunk.position.y = 0.75;
+    tg.add(trunk);
+    const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15 + (i % 3) * 0.2, 0), foliageMat);
+    crown.position.y = 2.15;
+    crown.scale.set(1.0, 1.15, 1.0);
+    tg.add(crown);
+    tg.position.set(side * (7.2 + (i % 3) * 1.4), 0, -40 + i * 7.2);
+    scene.add(tg);
+    trees.push(tg);
+  }
+
+  // Streetlamps with night glow cones + road light pools
   const poles = [];
   const poleMat = new THREE.MeshStandardMaterial({ color: 0x5c5b57, roughness: 0.5, metalness: 0.55 });
-  const lampMat = new THREE.MeshBasicMaterial({ color: 0xfff0cc });
+  const lampMat = new THREE.MeshBasicMaterial({ color: initTheme.lampColor });
+  const beamMat = new THREE.MeshBasicMaterial({
+    color: 0xffd78c,
+    transparent: true,
+    opacity: initTheme.lampGlowOpacity,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+  const poolMat = new THREE.MeshBasicMaterial({
+    color: 0xffd280,
+    transparent: true,
+    opacity: initTheme.lampGlowOpacity * 0.65,
+    depthWrite: false,
+  });
   for (let i = 0; i < 8; i += 1) {
     const group = new THREE.Group();
     const side = i % 2 === 0 ? -4.9 : 4.9;
@@ -173,14 +394,72 @@ export function initGame3D(container) {
     arm.position.set(side < 0 ? 0.65 : -0.65, 4.75, 0);
     group.add(arm);
 
-    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.07, 0.18), lampMat);
-    bulb.position.set(side < 0 ? 1.1 : -1.1, 4.68, 0);
+    const lampX = side < 0 ? 1.1 : -1.1;
+    const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.09, 0.2), lampMat);
+    bulb.position.set(lampX, 4.68, 0);
     group.add(bulb);
+
+    // Volumetric light cone for dusk/night
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(2.2, 4.65, 16, 1, true), beamMat);
+    cone.position.set(lampX, 2.34, 0);
+    group.add(cone);
+
+    // Road light pool
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(2.05, 16), poolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.position.set(lampX, 0.02, 0);
+    group.add(pool);
 
     group.position.set(side, 0, -28 + i * 9);
     scene.add(group);
     poles.push(group);
   }
+
+  let currentThemeMode = 'auto';
+  function applyTimeTheme(themeName) {
+    const t = TIME_THEMES[themeName] || TIME_THEMES.day;
+    const nextSkyTex = createSkyTexture(...t.sky);
+    if (skyMat.map) skyMat.map.dispose();
+    skyMat.map = nextSkyTex;
+    skyMat.needsUpdate = true;
+
+    scene.background.setHex(t.fogColor);
+    scene.fog.color.setHex(t.fogColor);
+    scene.fog.density = t.fogDensity;
+
+    groundMat.color.setHex(t.groundColor);
+    railMat.color.setHex(t.railColor);
+    hillMat.color.setHex(t.hillColor);
+    cityMat.color.setHex(t.cityColor);
+    foliageMat.color.setHex(themeName === 'night' ? 0x1a2e22 : themeName === 'dusk' ? 0x3b4d32 : 0x3b6e3f);
+
+    hemi.color.setHex(t.hemiTop);
+    hemi.groundColor.setHex(t.hemiBot);
+    hemi.intensity = t.hemiInt;
+    sun.color.setHex(t.sunColor);
+    sun.intensity = t.sunInt;
+    sun.position.set(...t.sunPos);
+    rim.color.setHex(t.rimColor);
+    rim.intensity = t.rimInt;
+    renderer.toneMappingExposure = t.exposure;
+
+    lampMat.color.setHex(t.lampColor);
+    beamMat.opacity = t.lampGlowOpacity;
+    poolMat.opacity = t.lampGlowOpacity * 0.55;
+    starPoints.visible = t.starsVisible;
+    moonMesh.visible = t.moonVisible;
+    cloudGroup.visible = t.cloudsVisible;
+    for (const w of cityWindows) w.visible = themeName !== 'day';
+  }
+
+  function setTimeTheme(mode = 'auto') {
+    currentThemeMode = mode;
+    applyTimeTheme(mode === 'auto' ? getCurrentTimeTheme() : mode);
+  }
+  applyTimeTheme(initialThemeName);
+  const themeInterval = setInterval(() => {
+    if (currentThemeMode === 'auto') applyTimeTheme(getCurrentTimeTheme());
+  }, 60000);
 
   // Dynamic safe distance bars behind the car
   const distanceGroup = new THREE.Group();
@@ -408,6 +687,18 @@ export function initGame3D(container) {
       if (pole.position.z > 22) pole.position.z -= 72;
     }
 
+    for (const tree of trees) {
+      tree.position.z += roadSpeed * dt * 0.92;
+      if (tree.position.z > 24) tree.position.z -= 86.4;
+    }
+
+    if (cloudGroup.visible) {
+      for (const cg of clouds) {
+        cg.position.x += dt * 0.35;
+        if (cg.position.x > 42) cg.position.x = -42;
+      }
+    }
+
     carPivot.position.z += (targetCarZ - carPivot.position.z) * Math.min(1, dt * 4.5);
     carPivot.position.y = Math.sin(now * 0.008) * 0.015;
     carPivot.rotation.z = Math.sin(now * 0.0022) * 0.006;
@@ -450,8 +741,10 @@ export function initGame3D(container) {
   return {
     showCar,
     setCameraPreset,
+    setTimeTheme,
     destroy: () => {
       cancelAnimationFrame(rafId);
+      clearInterval(themeInterval);
       ro.disconnect();
       warnTex.dispose();
       warnMat.dispose();
