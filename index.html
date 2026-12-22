@@ -61,20 +61,20 @@
   <main class="container main-content">
     <!-- 3D 公路遊戲舞台 -->
     <section class="game-stage-card" id="stageSection" aria-label="3D 公路遊戲舞台">
-      <div class="stage-viewport" id="stage3d">
-        <div class="stage-hud-top">
-          <div class="stage-car-chip">
-            <span class="stage-chip-label" id="hudLeadMeta">3D 前車預覽</span>
-            <strong id="hudLeadName">Nissan Cefiro</strong>
-          </div>
-          <div class="stage-cam-switch" role="group" aria-label="視角切換">
-            <button type="button" class="cam-pill is-active" data-cam="rear">平面</button>
-            <button type="button" class="cam-pill" data-cam="iso45">45度</button>
-            <button type="button" class="cam-pill" data-cam="top">俯視</button>
-            <button type="button" class="cam-pill" data-cam="side">車側</button>
-          </div>
+      <div class="stage-hud-top">
+        <div class="stage-car-chip">
+          <span class="stage-chip-label" id="hudLeadMeta">3D 前車預覽</span>
+          <strong id="hudLeadName">Nissan Cefiro</strong>
         </div>
+        <div class="stage-cam-switch" role="group" aria-label="視角切換">
+          <button type="button" class="cam-pill is-active" data-cam="rear">平面</button>
+          <button type="button" class="cam-pill" data-cam="iso45">45度</button>
+          <button type="button" class="cam-pill" data-cam="top">俯視</button>
+          <button type="button" class="cam-pill" data-cam="side">車側</button>
+        </div>
+      </div>
 
+      <div class="stage-viewport" id="stage3d">
         <div class="stage-distance-chip is-safe" id="hudDistanceChip">正常距離 · 2 個車身</div>
 
         <div class="stage-hud-bottom">

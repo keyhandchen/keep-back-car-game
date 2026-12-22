@@ -232,37 +232,33 @@ label {
 }
 
 .stage-hud-top {
-  position: absolute;
-  top: 12px;
-  inset-inline: 12px;
   display: flex;
-  align-items: flex-start;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  pointer-events: none;
-  z-index: 4;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  background: transparent;
+  border-bottom: 0;
 }
 
 .stage-car-chip {
-  pointer-events: auto;
   display: flex;
   flex-direction: column;
-  padding: 7px 12px;
-  border-radius: var(--radius-md);
-  background: rgba(255, 255, 255, 0.88);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(25, 24, 22, 0.08);
-  box-shadow: var(--shadow-sm);
+  min-width: 0;
+  background: transparent;
+  color: #111111;
 }
 
 .stage-chip-label {
   font-size: 11px;
-  color: var(--ink-secondary);
-  font-weight: 600;
+  color: #111111;
+  font-weight: 700;
 }
 
 .stage-car-chip strong {
   font-size: 15px;
+  color: #111111;
   font-weight: 900;
   line-height: 1.2;
 }

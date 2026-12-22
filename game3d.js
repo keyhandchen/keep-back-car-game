@@ -332,7 +332,7 @@ export function initGame3D(container) {
       visible: true,
       baseScaleW: baseW,
       baseScaleH: baseH,
-      baseY: 2.15 + baseH * 0.42,
+      baseY: 1.95 + baseH * 0.36,
       pulseAmp,
       pulseSpeed,
     };
