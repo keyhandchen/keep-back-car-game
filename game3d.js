@@ -750,12 +750,117 @@ export function initGame3D(container) {
   }
 
   let activeRenderKey = null;
+  let activeCar = null;
   let activeWheels = [];
   let targetCarZ = 0;
   let lerpCamPreset = null;
+  let hornBounce = 0;
+  let audioCtx = null;
+
+  function ensureAudioCtx() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (Ctx) audioCtx = new Ctx();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    return audioCtx;
+  }
+
+  function playTone(ctx, { freq, type = 'sawtooth', start = 0, duration = 0.22, gainPeak = 0.14, filterFreq = 1800 }) {
+    const t0 = ctx.currentTime + start;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t0);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(filterFreq, t0);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.018);
+    gain.gain.setValueAtTime(gainPeak * 0.9, t0 + Math.max(0.02, duration - 0.05));
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.02);
+  }
+
+  function playVehicleHorn(car) {
+    const ctx = ensureAudioCtx();
+    if (!ctx || !car) return;
+
+    const kind = pickModelKind(car);
+    if (car.isTransit) {
+      // 捷運／輕軌：清脆「叮—咚！」提示鐘聲
+      playTone(ctx, { freq: 659.25, type: 'sine', start: 0, duration: 0.34, gainPeak: 0.18, filterFreq: 3600 });
+      playTone(ctx, { freq: 523.25, type: 'triangle', start: 0.24, duration: 0.48, gainPeak: 0.16, filterFreq: 3200 });
+    } else if (kind === 'supercar') {
+      // 超跑／稀有車：高亢雙音義式跑車喇叭「嗶—叭！」
+      for (const s of [0, 0.22]) {
+        const dur = s === 0 ? 0.14 : 0.3;
+        playTone(ctx, { freq: 440, type: 'sawtooth', start: s, duration: dur, gainPeak: 0.11, filterFreq: 2400 });
+        playTone(ctx, { freq: 554.37, type: 'sawtooth', start: s, duration: dur, gainPeak: 0.1, filterFreq: 2600 });
+      }
+    } else if (kind === 'truck') {
+      // 皮卡／貨卡：渾厚長鳴氣動卡車喇叭
+      playTone(ctx, { freq: 185, type: 'sawtooth', start: 0, duration: 0.56, gainPeak: 0.14, filterFreq: 950 });
+      playTone(ctx, { freq: 233, type: 'square', start: 0, duration: 0.56, gainPeak: 0.08, filterFreq: 880 });
+      playTone(ctx, { freq: 277, type: 'sawtooth', start: 0, duration: 0.56, gainPeak: 0.07, filterFreq: 1000 });
+    } else if (kind === 'ev') {
+      // 電動車：科技感柔和電子雙音提醒
+      playTone(ctx, { freq: 523.25, type: 'triangle', start: 0, duration: 0.18, gainPeak: 0.15, filterFreq: 2200 });
+      playTone(ctx, { freq: 659.25, type: 'sine', start: 0.11, duration: 0.26, gainPeak: 0.14, filterFreq: 2400 });
+    } else if (kind === 'suv' || kind === 'mpv') {
+      // 休旅／商旅：中低沉穩雙音喇叭
+      for (const s of [0, 0.26]) {
+        playTone(ctx, { freq: 293.66, type: 'sawtooth', start: s, duration: 0.18, gainPeak: 0.11, filterFreq: 1450 });
+        playTone(ctx, { freq: 369.99, type: 'sawtooth', start: s, duration: 0.18, gainPeak: 0.1, filterFreq: 1550 });
+      }
+    } else {
+      // 轎車／旅行車／掀背：經典輕快雙音「叭—叭！」
+      for (const s of [0, 0.24]) {
+        playTone(ctx, { freq: 349.23, type: 'sawtooth', start: s, duration: 0.16, gainPeak: 0.11, filterFreq: 1750 });
+        playTone(ctx, { freq: 440, type: 'sawtooth', start: s, duration: 0.16, gainPeak: 0.1, filterFreq: 1850 });
+      }
+    }
+  }
+
+  // 點擊／輕觸 3D 車身播放對應喇叭聲（與拖曳旋轉視角區分，避免誤觸）
+  const raycaster = new THREE.Raycaster();
+  const pointerNdc = new THREE.Vector2();
+  let downPos = null;
+  let downTime = 0;
+
+  renderer.domElement.addEventListener('pointerdown', (e) => {
+    downPos = { x: e.clientX, y: e.clientY };
+    downTime = performance.now();
+  });
+
+  renderer.domElement.addEventListener('pointerup', (e) => {
+    if (!downPos || !activeCar) return;
+    const dx = e.clientX - downPos.x;
+    const dy = e.clientY - downPos.y;
+    const dtClick = performance.now() - downTime;
+    downPos = null;
+    if (Math.hypot(dx, dy) > 8 || dtClick > 350) return;
+
+    const rect = renderer.domElement.getBoundingClientRect();
+    pointerNdc.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(pointerNdc, camera);
+    const hits = raycaster.intersectObject(carPivot, true);
+    if (hits.length > 0) {
+      playVehicleHorn(activeCar);
+      hornBounce = 1.0;
+    }
+  });
 
   function showCar(car, advice, options = {}) {
     if (!car) return;
+    activeCar = car;
     const level = advice?.level || 'mild';
     distMat.color.setHex(DISTANCE_COLORS[level] || DISTANCE_COLORS.mild);
     targetCarZ =
@@ -833,8 +938,12 @@ export function initGame3D(container) {
       moonMesh.lookAt(camera.position);
     }
 
+    if (hornBounce > 0) {
+      hornBounce = Math.max(0, hornBounce - dt * 4.5);
+    }
+    const bounceLift = Math.sin(hornBounce * Math.PI) * 0.11;
     carPivot.position.z += (targetCarZ - carPivot.position.z) * Math.min(1, dt * 4.5);
-    carPivot.position.y = Math.sin(now * 0.008) * 0.015;
+    carPivot.position.y = Math.sin(now * 0.008) * 0.015 + bounceLift;
     carPivot.rotation.z = Math.sin(now * 0.0022) * 0.006;
 
     if (warnState.visible) {
