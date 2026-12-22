@@ -472,7 +472,7 @@ function createRearBadgeTexture(car, isEv) {
     ctx.textAlign = 'right';
     ctx.fillText('V6 24V', c.width - 68, 86);
   } else {
-    // 品牌寬距字母標
+    // 品牌寬距字母標（保留品牌名稱，不顯示圓形 Mark）
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#f4f6f8';
@@ -943,21 +943,13 @@ export function buildProceduralCar3D(car, options = {}) {
   plate.position.set(0, s.plateY, s.rearZ + 0.04);
   group.add(plate);
 
-  // 立體廠徽 + 高解析動態車型銘牌字標（一眼認出車型）
-  const emblemTex = createEmblemTexture(car, isEv);
-  const emblem = new THREE.Mesh(
-    new THREE.CircleGeometry(0.085, 24),
-    new THREE.MeshBasicMaterial({ map: emblemTex, transparent: true })
-  );
-  emblem.position.set(0, s.tailY + (kind === 'mpv' ? 0.26 : 0.17), s.rearZ + 0.042);
-  group.add(emblem);
-
+  // 高解析動態車型銘牌字標（不顯示車商圓形 Mark）
   const badgeTex = createRearBadgeTexture(car, isEv);
   const badgePanel = new THREE.Mesh(
     new THREE.PlaneGeometry(s.halfW * 1.48, 0.36),
     new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true })
   );
-  badgePanel.position.set(0, s.tailY + 0.04, s.rearZ + 0.068);
+  badgePanel.position.set(0, s.tailY + (kind === 'mpv' ? 0.30 : 0.22), s.rearZ + 0.072);
   group.add(badgePanel);
 
   // 第三煞車燈（高位 LED 條）
