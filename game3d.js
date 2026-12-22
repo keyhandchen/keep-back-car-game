@@ -285,8 +285,8 @@ export function initGame3D(container) {
     fog: false,
     depthWrite: false,
   });
-  const moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 10.5), moonMat);
-  moonMesh.position.set(-22, 28, -72);
+  const moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 7.2), moonMat);
+  moonMesh.position.set(-14, 13.5, -64);
   scene.add(moonMesh);
 
   // Daytime/dusk soft clouds
@@ -428,6 +428,44 @@ export function initGame3D(container) {
   }
   scene.add(cityGroup);
 
+  // 夜晚遠方山坡與地平線的點點房屋燈光（營造夜間景深層次）
+  const houseLightCount = 160;
+  const hlPos = new Float32Array(houseLightCount * 3);
+  const hlCol = new Float32Array(houseLightCount * 3);
+  const palette = [
+    new THREE.Color(0xffd27d), // 暖黃燈
+    new THREE.Color(0xffb454), // 琥珀橘燈
+    new THREE.Color(0xfff1cc), // 柔和白黃燈
+    new THREE.Color(0xc9e4ff), // 遠方微冷白燈
+  ];
+  for (let i = 0; i < houseLightCount; i += 1) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    const x = side * (6.2 + Math.random() * 34);
+    const z = -34 - Math.random() * 32;
+    // 越靠近山腳越密集，少量延伸至半山腰
+    const y = 0.45 + Math.pow(Math.random(), 1.6) * 5.8;
+    hlPos[i * 3] = x;
+    hlPos[i * 3 + 1] = y;
+    hlPos[i * 3 + 2] = z;
+    const col = palette[i % palette.length];
+    hlCol[i * 3] = col.r;
+    hlCol[i * 3 + 1] = col.g;
+    hlCol[i * 3 + 2] = col.b;
+  }
+  const hlGeo = new THREE.BufferGeometry();
+  hlGeo.setAttribute('position', new THREE.BufferAttribute(hlPos, 3));
+  hlGeo.setAttribute('color', new THREE.BufferAttribute(hlCol, 3));
+  const houseLightsMat = new THREE.PointsMaterial({
+    size: 0.52,
+    vertexColors: true,
+    transparent: true,
+    opacity: 0.88,
+    fog: false,
+    depthWrite: false,
+  });
+  const houseLights = new THREE.Points(hlGeo, houseLightsMat);
+  scene.add(houseLights);
+
   // Roadside trees passing in parallax
   const trees = [];
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x544032, roughness: 0.95 });
@@ -531,6 +569,8 @@ export function initGame3D(container) {
     moonMesh.visible = t.moonVisible;
     cloudGroup.visible = t.cloudsVisible;
     for (const w of cityWindows) w.visible = themeName !== 'day';
+    houseLights.visible = themeName !== 'day';
+    houseLightsMat.opacity = themeName === 'night' ? 0.92 : 0.42;
   }
 
   function setTimeTheme(mode = 'auto') {
