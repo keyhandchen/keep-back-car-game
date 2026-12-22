@@ -64,6 +64,83 @@ function createSkyTexture(topHex, midHex, bottomHex) {
   return tex;
 }
 
+function getMoonPhase(date = new Date()) {
+  // 朔望月週期（29.530588853 天），基準新月：2000-01-06T18:14:00Z
+  const synodic = 29.530588853;
+  const knownNewMoonMs = Date.UTC(2000, 0, 6, 18, 14, 0);
+  const daysSince = (date.getTime() - knownNewMoonMs) / 86400000;
+  const phase = (((daysSince / synodic) % 1) + 1) % 1; // 0 = 新月, 0.25 = 上弦, 0.5 = 滿月, 0.75 = 下弦
+  return phase;
+}
+
+function createMoonPhaseTexture(date = new Date()) {
+  const size = 256;
+  const c = document.createElement('canvas');
+  c.width = size;
+  c.height = size;
+  const ctx = c.getContext('2d');
+  const cx = size / 2;
+  const cy = size / 2;
+  const r = size * 0.34;
+  const phase = getMoonPhase(date);
+
+  // 柔和月暈（強度隨照明比例微調）
+  const illum = 0.5 * (1 - Math.cos(phase * Math.PI * 2));
+  const halo = ctx.createRadialGradient(cx, cy, r * 0.65, cx, cy, size * 0.5);
+  halo.addColorStop(0, `rgba(255, 244, 206, ${0.18 + illum * 0.32})`);
+  halo.addColorStop(1, 'rgba(255, 244, 206, 0)');
+  ctx.fillStyle = halo;
+  ctx.fillRect(0, 0, size, size);
+
+  // 逐像素計算 3D 球面晨昏線（精準呈現朔／眉月／上弦／盈凸／滿月／虧凸／下弦／殘月）
+  const angle = phase * Math.PI * 2;
+  const lx = Math.sin(angle); // >0 盈月（右側亮），<0 虧月（左側亮）
+  const lz = -Math.cos(angle);
+  const img = ctx.getImageData(0, 0, size, size);
+  const d = img.data;
+
+  for (let y = 0; y < size; y += 1) {
+    const ny = (cy - y) / r;
+    for (let x = 0; x < size; x += 1) {
+      const nx = (x - cx) / r;
+      const dist2 = nx * nx + ny * ny;
+      if (dist2 > 1.0) continue;
+
+      const nz = Math.sqrt(1.0 - dist2);
+      const dot = nx * lx + nz * lz;
+      const idx = (y * size + x) * 4;
+      const edgeAA = Math.min(1, (1 - Math.sqrt(dist2)) * r * 0.5);
+
+      // 細微月海／紋理起伏
+      const maria =
+        0.92 +
+        0.08 * Math.sin(nx * 5.2 + ny * 3.1) * Math.cos(ny * 4.4 - nx * 2.6);
+
+      if (dot > -0.04) {
+        const shade = Math.min(1, (dot + 0.04) / 0.16);
+        const litR = Math.round((255 * shade + 30 * (1 - shade)) * maria);
+        const litG = Math.round((244 * shade + 38 * (1 - shade)) * maria);
+        const litB = Math.round((204 * shade + 64 * (1 - shade)) * maria);
+        d[idx] = Math.min(255, litR);
+        d[idx + 1] = Math.min(255, litG);
+        d[idx + 2] = Math.min(255, litB);
+        d[idx + 3] = Math.max(d[idx + 3], Math.round(255 * edgeAA));
+      } else {
+        // 暗部微弱地球照（Earthshine），依舊看得出圓輪廓
+        d[idx] = 22;
+        d[idx + 1] = 32;
+        d[idx + 2] = 58;
+        d[idx + 3] = Math.max(d[idx + 3], Math.round(165 * edgeAA));
+      }
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function getCurrentTimeTheme() {
   const h = new Date().getHours();
   if (h >= 6 && h < 17) return 'day';
@@ -200,11 +277,15 @@ export function initGame3D(container) {
   );
   scene.add(starPoints);
 
-  // Night moon disc
-  const moonMesh = new THREE.Mesh(
-    new THREE.CircleGeometry(3.2, 24),
-    new THREE.MeshBasicMaterial({ color: 0xfff5d6, fog: false })
-  );
+  // Night moon disc（依實際日期動態繪製真實月相圓缺）
+  let lastMoonDateKey = new Date().toISOString().slice(0, 10);
+  const moonMat = new THREE.MeshBasicMaterial({
+    map: createMoonPhaseTexture(new Date()),
+    transparent: true,
+    fog: false,
+    depthWrite: false,
+  });
+  const moonMesh = new THREE.Mesh(new THREE.PlaneGeometry(10.5, 10.5), moonMat);
   moonMesh.position.set(-22, 28, -72);
   scene.add(moonMesh);
 
@@ -459,6 +540,14 @@ export function initGame3D(container) {
   applyTimeTheme(initialThemeName);
   const themeInterval = setInterval(() => {
     if (currentThemeMode === 'auto') applyTimeTheme(getCurrentTimeTheme());
+    const todayKey = new Date().toISOString().slice(0, 10);
+    if (todayKey !== lastMoonDateKey) {
+      lastMoonDateKey = todayKey;
+      const nextMoonTex = createMoonPhaseTexture(new Date());
+      if (moonMat.map) moonMat.map.dispose();
+      moonMat.map = nextMoonTex;
+      moonMat.needsUpdate = true;
+    }
   }, 60000);
 
   // Dynamic safe distance bars behind the car
