@@ -65,19 +65,83 @@ function makeRoundedShape(points) {
   return shape;
 }
 
-function createExtrudedBody(points, width, material, bevel = 0.12) {
+function createExtrudedBody(points, width, material, bevel = 0.14) {
   const shape = makeRoundedShape(points);
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: width,
     bevelEnabled: true,
     bevelThickness: bevel,
-    bevelSize: bevel * 0.72,
-    bevelSegments: 5,
-    curveSegments: 16,
+    bevelSize: bevel * 0.78,
+    bevelSegments: 6,
+    curveSegments: 20,
   });
   // Center along Z, then rotate so profile (x=front->rear, y=up) aligns with car (+Z=rear, +Y=up)
   geo.translate(0, 0, -width / 2);
   geo.rotateY(-Math.PI / 2);
+
+  // 3D 流線曲面雕塑：讓所有 Three.js 車型（含旅行車／備援車模）都具有流線現代感
+  const pos = geo.attributes.position;
+  let xMax = 0.1;
+  let zMin = Infinity;
+  let zMax = -Infinity;
+  let yMin = Infinity;
+  let yMax = -Infinity;
+  for (let i = 0; i < pos.count; i += 1) {
+    const px = Math.abs(pos.getX(i));
+    const py = pos.getY(i);
+    const pz = pos.getZ(i);
+    if (px > xMax) xMax = px;
+    if (py < yMin) yMin = py;
+    if (py > yMax) yMax = py;
+    if (pz < zMin) zMin = pz;
+    if (pz > zMax) zMax = pz;
+  }
+  const zMid = (zMin + zMax) * 0.5;
+  const halfLen = Math.max((zMax - zMin) * 0.5, 0.1);
+  const ySpan = Math.max(yMax - yMin, 0.1);
+  const beltY = yMin + ySpan * 0.48;
+
+  for (let i = 0; i < pos.count; i += 1) {
+    let x = pos.getX(i);
+    let y = pos.getY(i);
+    const z = pos.getZ(i);
+    const zn = (z - zMid) / halfLen; // -1 = 前臉, +1 = 車尾
+    const xn = Math.abs(x) / xMax;
+
+    // 1) 俯視前後收窄弧度
+    let endCurve = 1.0 - 0.17 * Math.pow(zn, 4);
+    if (zn < -0.35) {
+      const tf = Math.min(1, (-zn - 0.35) / 0.65);
+      endCurve *= 1.0 - 0.06 * tf * tf;
+    }
+
+    // 2) 腰線以上車窗／車頂內收（Tumblehome）
+    let tumble = 1.0;
+    if (y > beltY) {
+      const ty = Math.min(1, (y - beltY) / Math.max(0.25, yMax - beltY));
+      tumble = 1.0 - 0.14 * Math.pow(ty, 1.3);
+    }
+
+    // 3) 下門檻內縮 + 前後輪拱微外擴
+    let rocker = 1.0;
+    if (y < yMin + ySpan * 0.24) {
+      const tr = 1.0 - (y - yMin) / (ySpan * 0.24);
+      rocker = 1.0 - 0.07 * Math.pow(tr, 1.4);
+    }
+    let flare = 1.0;
+    if (y > yMin + ySpan * 0.2 && y < beltY + 0.08) {
+      const arch = Math.max(0, 1 - Math.min(Math.abs(zn + 0.62), Math.abs(zn - 0.62)) / 0.28);
+      flare = 1.0 + 0.04 * arch * arch;
+    }
+
+    x = x * endCurve * tumble * rocker * flare;
+    // 4) 車頂／引擎蓋柔和穹頂弧度
+    if (y > beltY - 0.06) {
+      y += (1.0 - xn * xn) * 0.04;
+    }
+    pos.setXYZ(i, x, y, z);
+  }
+
   geo.computeVertexNormals();
   const mesh = new THREE.Mesh(geo, material);
   mesh.castShadow = true;

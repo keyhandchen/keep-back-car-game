@@ -563,24 +563,24 @@ export function initGame3D(container) {
     blending: THREE.AdditiveBlending,
   });
 
-  for (const sx of [-0.62, 0.62]) {
-    // 頭燈燈光光暈球
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), hlBulbMat);
-    glow.scale.set(1.35, 0.55, 0.55);
-    glow.position.set(sx, 0.68, -2.28);
+  for (const sx of [-0.53, 0.53]) {
+    // 頭燈燈光光暈球（配合內縮大燈位置貼齊車頭內側）
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.14, 12, 10), hlBulbMat);
+    glow.scale.set(1.3, 0.52, 0.5);
+    glow.position.set(sx, 0.68, -2.12);
     headlightGroup.add(glow);
 
     // 往前投射的立體光錐（-Z 方向）
-    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.15, 7.6, 16, 1, true), hlBeamMat);
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.12, 7.6, 16, 1, true), hlBeamMat);
     cone.rotation.x = -Math.PI / 2 - 0.08;
-    cone.position.set(sx * 1.12, 0.42, -6.05);
+    cone.position.set(sx * 1.15, 0.42, -5.92);
     headlightGroup.add(cone);
 
     // 路面照亮光斑
-    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.45, 20), hlPoolMat);
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.42, 20), hlPoolMat);
     pool.rotation.x = -Math.PI / 2;
     pool.scale.set(0.95, 2.55, 1);
-    pool.position.set(sx * 1.1, 0.03, -6.2);
+    pool.position.set(sx * 1.12, 0.03, -6.08);
     headlightGroup.add(pool);
   }
   headlightGroup.visible = false;
@@ -917,7 +917,7 @@ export function initGame3D(container) {
   });
 
   // Blender .glb 混合載入管線（有檔案時自動切換高質感模型，無檔案／載入中則無縫退回 Three.js 程式建模）
-  const AVAILABLE_GLB_KINDS = new Set(['ev', 'hatch', 'mpv', 'sedan', 'supercar', 'suv', 'truck']);
+  const AVAILABLE_GLB_KINDS = new Set(['ev', 'hatch', 'mpv', 'sedan', 'supercar', 'suv', 'truck', 'wagon']);
   const gltfLoader = new GLTFLoader();
   const gltfTemplateCache = new Map();
   const gltfFailed = new Set();
