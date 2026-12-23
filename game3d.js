@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { OrbitControls } from './vendor/three/examples/jsm/controls/OrbitControls.js';
 import { RoomEnvironment } from './vendor/three/examples/jsm/environments/RoomEnvironment.js';
+import { GLTFLoader } from './vendor/three/examples/jsm/loaders/GLTFLoader.js';
 import {
   buildProceduralCar3D,
+  createRearBadgeTexture,
   extractDominantColor,
+  isEvVehicle,
   pickModelKind,
   getModelKindLabel,
 } from './carBuilder3d.js';
@@ -535,6 +538,54 @@ export function initGame3D(container) {
     poles.push(group);
   }
 
+  // 傍晚與夜晚自動開啟的車頭大燈光束（跟隨 carPivot 前進方向 -Z 照射路面）
+  const headlightGroup = new THREE.Group();
+  const hlBeamMat = new THREE.MeshBasicMaterial({
+    color: 0xfff3c8,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    blending: THREE.AdditiveBlending,
+  });
+  const hlPoolMat = new THREE.MeshBasicMaterial({
+    color: 0xfff0be,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const hlBulbMat = new THREE.MeshBasicMaterial({
+    color: 0xfffbe6,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+
+  for (const sx of [-0.62, 0.62]) {
+    // 頭燈燈光光暈球
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.16, 12, 10), hlBulbMat);
+    glow.scale.set(1.35, 0.55, 0.55);
+    glow.position.set(sx, 0.68, -2.28);
+    headlightGroup.add(glow);
+
+    // 往前投射的立體光錐（-Z 方向）
+    const cone = new THREE.Mesh(new THREE.ConeGeometry(1.15, 7.6, 16, 1, true), hlBeamMat);
+    cone.rotation.x = -Math.PI / 2 - 0.08;
+    cone.position.set(sx * 1.12, 0.42, -6.05);
+    headlightGroup.add(cone);
+
+    // 路面照亮光斑
+    const pool = new THREE.Mesh(new THREE.CircleGeometry(1.45, 20), hlPoolMat);
+    pool.rotation.x = -Math.PI / 2;
+    pool.scale.set(0.95, 2.55, 1);
+    pool.position.set(sx * 1.1, 0.03, -6.2);
+    headlightGroup.add(pool);
+  }
+  headlightGroup.visible = false;
+  scene.add(headlightGroup);
+
   let currentThemeMode = 'auto';
   function applyTimeTheme(themeName) {
     const t = TIME_THEMES[themeName] || TIME_THEMES.day;
@@ -572,6 +623,13 @@ export function initGame3D(container) {
     for (const w of cityWindows) w.visible = themeName !== 'day';
     houseLights.visible = themeName !== 'day';
     houseLightsMat.opacity = themeName === 'night' ? 0.92 : 0.42;
+
+    // 傍晚與夜晚自動開啟車頭大燈與路面光束
+    const lightsOn = themeName === 'dusk' || themeName === 'night';
+    headlightGroup.visible = lightsOn;
+    hlBeamMat.opacity = themeName === 'night' ? 0.24 : themeName === 'dusk' ? 0.11 : 0;
+    hlPoolMat.opacity = themeName === 'night' ? 0.36 : themeName === 'dusk' ? 0.16 : 0;
+    hlBulbMat.opacity = themeName === 'night' ? 0.9 : themeName === 'dusk' ? 0.55 : 0;
   }
 
   function setTimeTheme(mode = 'auto') {
@@ -858,6 +916,114 @@ export function initGame3D(container) {
     }
   });
 
+  // Blender .glb 混合載入管線（有檔案時自動切換高質感模型，無檔案／載入中則無縫退回 Three.js 程式建模）
+  const AVAILABLE_GLB_KINDS = new Set(['ev', 'hatch', 'mpv', 'sedan', 'supercar', 'suv', 'truck']);
+  const gltfLoader = new GLTFLoader();
+  const gltfTemplateCache = new Map();
+  const gltfFailed = new Set();
+
+  function prepareGltfInstance(template, car, overrideColor, kind) {
+    const clone = template.clone(true);
+    const paintColor = new THREE.Color(overrideColor || car?.colorHex || '#dcdad4');
+    const targetLen =
+      kind === 'truck' ? 4.9 : kind === 'mpv' ? 4.7 : kind === 'suv' ? 4.55 : kind === 'hatch' ? 4.05 : 4.45;
+    const wheels = [];
+
+    clone.traverse((obj) => {
+      const objName = obj.name || '';
+      if (objName.startsWith('Wheel_')) {
+        wheels.push(obj);
+      }
+      if (!obj.isMesh) return;
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      if (obj.material) {
+        const mat = obj.material.clone();
+        const mName = `${mat.name || ''} ${objName}`.toLowerCase();
+        if (mName.includes('paint') || mName.includes('body') || mName.includes('car_shell') || mName.includes('carpaint')) {
+          mat.color?.copy(paintColor);
+          if ('roughness' in mat) mat.roughness = 0.2;
+          if ('metalness' in mat) mat.metalness = 0.42;
+        }
+        obj.material = mat;
+      }
+    });
+
+    // 依包圍盒自動正規化尺寸、轉正 180°（車尾朝 +Z，正向往前行駛）並貼齊路面 y = 0
+    const box = new THREE.Box3().setFromObject(clone);
+    const size = new THREE.Vector3();
+    box.getSize(size);
+    const maxHoriz = Math.max(size.x, size.z, 0.001);
+    const scale = targetLen / maxHoriz;
+    clone.scale.setScalar(scale);
+
+    // 長軸在 X 方向則轉 90°；已在 Z 方向則轉 180° 避免倒退走
+    if (size.x > size.z * 1.15) {
+      clone.rotation.y = Math.PI / 2;
+    } else {
+      clone.rotation.y = Math.PI;
+    }
+
+    const box2 = new THREE.Box3().setFromObject(clone);
+    const center2 = new THREE.Vector3();
+    const size2 = new THREE.Vector3();
+    box2.getCenter(center2);
+    box2.getSize(size2);
+    clone.position.set(-center2.x, -box2.min.y, -center2.z);
+
+    // 重新計算置中後的車尾邊界，貼上高對比品牌與車型字標
+    const wrapper = new THREE.Group();
+    wrapper.add(clone);
+
+    const badgeTex = createRearBadgeTexture(car, isEvVehicle(car));
+    const badgeW = Math.min(1.65, size2.x * 0.86);
+    const badgeH = badgeW * 0.25;
+    const badgePanel = new THREE.Mesh(
+      new THREE.PlaneGeometry(badgeW, badgeH),
+      new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true, depthWrite: false })
+    );
+    const badgeY = kind === 'mpv' || kind === 'suv' ? size2.y * 0.62 : size2.y * 0.68;
+    badgePanel.position.set(0, badgeY, size2.z / 2 + 0.06);
+    badgePanel.renderOrder = 6;
+    wrapper.add(badgePanel);
+
+    return { group: wrapper, wheels };
+  }
+
+  function tryLoadBlenderGlb(car, key, options) {
+    const kind = pickModelKind(car);
+    if (!AVAILABLE_GLB_KINDS.has(kind) || car?.isTransit) return;
+    const url = `./assets/models/${kind}.glb`;
+    if (gltfFailed.has(url)) return;
+
+    const mount = (template) => {
+      if (key !== activeRenderKey) return;
+      const { group: glbGroup, wheels } = prepareGltfInstance(template, car, options.overrideColor, kind);
+      while (carPivot.children.length > 0) {
+        carPivot.remove(carPivot.children[0]);
+      }
+      carPivot.add(glbGroup);
+      activeWheels = wheels;
+    };
+
+    if (gltfTemplateCache.has(url)) {
+      mount(gltfTemplateCache.get(url));
+      return;
+    }
+
+    gltfLoader.load(
+      url,
+      (gltf) => {
+        gltfTemplateCache.set(url, gltf.scene);
+        mount(gltf.scene);
+      },
+      undefined,
+      () => {
+        gltfFailed.add(url);
+      }
+    );
+  }
+
   function showCar(car, advice, options = {}) {
     if (!car) return;
     activeCar = car;
@@ -872,6 +1038,7 @@ export function initGame3D(container) {
     if (key === activeRenderKey) return;
     activeRenderKey = key;
 
+    // 1) 立即顯示 Three.js 程式建模（0 延遲、無白畫面）
     while (carPivot.children.length > 0) {
       carPivot.remove(carPivot.children[0]);
     }
@@ -879,6 +1046,9 @@ export function initGame3D(container) {
     carPivot.add(built.group);
     activeWheels = built.wheels;
     carPivot.position.z = -10;
+
+    // 2) 背景優先嘗試載入 Blender .glb 模型（載入後自動快取並無縫替換）
+    tryLoadBlenderGlb(car, key, options);
   }
 
   function setCameraPreset(presetName) {
@@ -957,6 +1127,9 @@ export function initGame3D(container) {
     }
 
     distanceGroup.position.z = carPivot.position.z;
+    if (headlightGroup.visible) {
+      headlightGroup.position.set(carPivot.position.x, carPivot.position.y, carPivot.position.z);
+    }
     distBars.forEach((bar, i) => {
       const pulse = 0.45 + 0.4 * Math.sin(now * 0.005 - i * 0.9);
       bar.scale.x = 0.96 + 0.04 * Math.sin(now * 0.004 - i * 0.7);

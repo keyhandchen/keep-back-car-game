@@ -447,7 +447,7 @@ function addTailLights(group, car, spec, mats) {
 /**
  * 高解析動態車尾廠徽與車型銘牌貼圖（讓每台 3D 車尾都能一眼認出品牌與車型）
  */
-function createRearBadgeTexture(car, isEv) {
+export function createRearBadgeTexture(car, isEv) {
   const c = document.createElement('canvas');
   c.width = 1024;
   c.height = 256;

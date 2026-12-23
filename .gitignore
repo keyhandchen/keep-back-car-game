@@ -1,4 +1,10 @@
 .DS_Store
 *.log
 blender/
-assets/models/
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+.env*
+!.env.example
