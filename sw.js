@@ -1,4 +1,4 @@
-const CACHE_NAME = 'keep-back-pwa-v24';
+const CACHE_NAME = 'keep-back-pwa-v25';
 const CORE_ASSETS = [
   './',
   './index.html',

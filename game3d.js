@@ -931,7 +931,8 @@ export function initGame3D(container) {
 
     clone.traverse((obj) => {
       const objName = obj.name || '';
-      if (objName.startsWith('Wheel_')) {
+      const lname = objName.toLowerCase();
+      if (objName.startsWith('Wheel_') || lname.includes('wheel')) {
         wheels.push(obj);
       }
       if (!obj.isMesh) return;
@@ -940,10 +941,19 @@ export function initGame3D(container) {
       if (obj.material) {
         const mat = obj.material.clone();
         const mName = `${mat.name || ''} ${objName}`.toLowerCase();
-        if (mName.includes('paint') || mName.includes('body') || mName.includes('car_shell') || mName.includes('carpaint')) {
+        if (
+          mName.includes('carpaint') ||
+          mName.includes('paint') ||
+          mName.includes('car_shell') ||
+          mName.includes('white.002') ||
+          mName === 'orange' ||
+          mName.startsWith('orange ')
+        ) {
           mat.color?.copy(paintColor);
-          if ('roughness' in mat) mat.roughness = 0.2;
-          if ('metalness' in mat) mat.metalness = 0.42;
+          if ('roughness' in mat) mat.roughness = 0.22;
+          if ('metalness' in mat) mat.metalness = 0.38;
+        } else if (mName.includes('caraccent') || mName.includes('darkorange')) {
+          mat.color?.copy(paintColor).multiplyScalar(0.72);
         }
         obj.material = mat;
       }
