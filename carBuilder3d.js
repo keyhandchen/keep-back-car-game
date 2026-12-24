@@ -792,17 +792,21 @@ export function buildProceduralCar3D(car, options = {}) {
   const isEv = isEvVehicle(car);
   const isSport = car?.rarity === 'SR' || car?.rarity === 'SSR' || kind === 'supercar';
   const bodyColor = new THREE.Color(overrideColor || car?.colorHex || '#dcdad4');
-  const bodyLum = 0.299 * bodyColor.r + 0.587 * bodyColor.g + 0.114 * bodyColor.b;
+  const hsl = { h: 0, s: 0, l: 0 };
+  bodyColor.getHSL(hsl);
+  if (hsl.s > 0.14) hsl.s = Math.min(0.92, hsl.s * 1.16);
+  hsl.l = Math.max(0.16, Math.min(0.90, hsl.l * 1.04));
+  bodyColor.setHSL(hsl.h, hsl.s, hsl.l);
 
   const mats = {
     paint: new THREE.MeshPhysicalMaterial({
       name: 'CarPaint',
       color: bodyColor,
-      metalness: bodyLum > 0.65 ? 0.16 : bodyLum > 0.35 ? 0.34 : 0.48,
-      roughness: bodyLum > 0.65 ? 0.18 : 0.22,
+      metalness: 0.14,
+      roughness: 0.18,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
-      envMapIntensity: bodyLum > 0.65 ? 1.35 : 1.7,
+      clearcoatRoughness: 0.025,
+      envMapIntensity: 1.32,
     }),
     glass: new THREE.MeshPhysicalMaterial({
       name: 'Glass',

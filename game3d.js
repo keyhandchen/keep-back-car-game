@@ -1223,78 +1223,84 @@ export function initGame3D(container) {
           mName === 'orange' ||
           mName.startsWith('orange ')
         ) {
-          // 乾淨純淨的 Forza 風格金屬烤漆（移除無 UV 網格上的 bumpMap，徹底消除旋轉時發黑與髒污感）
-          const paintLum = 0.299 * paintColor.r + 0.587 * paintColor.g + 0.114 * paintColor.b;
-          const adaptiveMetalness = paintLum > 0.65 ? 0.14 : paintLum > 0.35 ? 0.28 : 0.38;
-          const adaptiveEnvInt = paintLum > 0.65 ? 1.15 : paintLum > 0.35 ? 1.35 : 1.55;
+          // Tomica 經典高光琺瑯烤漆：微幅提亮飽和度、低金屬感＋厚亮透明金油層，任何角度都飽和乾淨不發黑
+          const tomicaColor = paintColor.clone();
+          const hsl = { h: 0, s: 0, l: 0 };
+          tomicaColor.getHSL(hsl);
+          if (hsl.s > 0.14) {
+            hsl.s = Math.min(0.92, hsl.s * 1.16);
+          }
+          hsl.l = Math.max(0.16, Math.min(0.90, hsl.l * 1.04));
+          tomicaColor.setHSL(hsl.h, hsl.s, hsl.l);
+
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: paintColor,
-            metalness: adaptiveMetalness,
-            roughness: paintLum > 0.65 ? 0.20 : 0.24,
+            color: tomicaColor,
+            metalness: 0.14,
+            roughness: 0.18,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.06,
+            clearcoatRoughness: 0.025,
             ior: 1.5,
-            reflectivity: 0.9,
+            reflectivity: 1.0,
             flatShading: false,
-            envMapIntensity: adaptiveEnvInt,
+            envMapIntensity: 1.32,
           });
         } else if (mName.includes('caraccent') || mName.includes('darkorange')) {
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: paintColor.clone().multiplyScalar(0.74),
-            metalness: 0.32,
-            roughness: 0.28,
-            clearcoat: 0.85,
-            clearcoatRoughness: 0.09,
+            color: paintColor.clone().multiplyScalar(0.82),
+            metalness: 0.16,
+            roughness: 0.22,
+            clearcoat: 0.95,
+            clearcoatRoughness: 0.04,
             flatShading: false,
-            envMapIntensity: 1.25,
+            envMapIntensity: 1.2,
           });
         } else if (mName.includes('window') || mName.includes('glass')) {
-          // 深色高反光陶瓷隔熱紙玻璃
+          // Tomica 經典深煙燻透明塑料車窗（光亮俐落、柔和天空倒影）
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color('#0c1524'),
-            metalness: 0.16,
-            roughness: 0.04,
+            color: new THREE.Color('#131d2e'),
+            metalness: 0.08,
+            roughness: 0.03,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.03,
+            clearcoatRoughness: 0.02,
             flatShading: false,
-            envMapIntensity: 1.9,
+            envMapIntensity: 1.75,
           });
         } else if (mName.includes('taillight')) {
-          // 飽和寶石紅透明燈殼尾燈
+          // Tomica 鮮紅琺瑯尾燈塗裝（乾淨飽和、帶亮面透明漆層）
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color('#c91212'),
-            emissive: new THREE.Color('#ff1e12'),
-            emissiveIntensity: 2.0,
+            color: new THREE.Color('#e01818'),
+            emissive: new THREE.Color('#ff2418'),
+            emissiveIntensity: 1.55,
             roughness: 0.14,
-            metalness: 0.06,
+            metalness: 0.04,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.05,
+            clearcoatRoughness: 0.03,
           });
         } else if (mName.includes('headlight')) {
-          // 晶透 LED 投射頭燈
+          // Tomica 晶亮象牙白琺瑯頭燈
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color('#fffdf6'),
-            emissive: new THREE.Color('#fff4d6'),
-            emissiveIntensity: 1.85,
-            roughness: 0.08,
-            metalness: 0.08,
+            color: new THREE.Color('#fffdf5'),
+            emissive: new THREE.Color('#fff3cf'),
+            emissiveIntensity: 1.5,
+            roughness: 0.1,
+            metalness: 0.06,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.04,
+            clearcoatRoughness: 0.03,
           });
         } else if (mName.includes('grey') || mName.includes('rim')) {
-          // 乾淨亮面鑽石切削鋁圈
+          // Tomica 經典亮銀電鍍輪圈
           obj.material = new THREE.MeshStandardMaterial({
-            color: new THREE.Color('#d8e0ea'),
-            metalness: 0.88,
-            roughness: 0.16,
-            envMapIntensity: 1.5,
+            color: new THREE.Color('#eaedf2'),
+            metalness: 0.92,
+            roughness: 0.14,
+            envMapIntensity: 1.65,
           });
         } else if (mName.includes('black') || mName.includes('tire')) {
-          // 乾淨霧面橡膠輪胎與深黑飾件
+          // Tomica 俐落緞面黑輪胎與塑膠底盤飾件
           obj.material = new THREE.MeshStandardMaterial({
-            color: new THREE.Color(isWheelMesh ? '#1a1d22' : '#22262e'),
-            roughness: isWheelMesh ? 0.86 : 0.45,
-            metalness: isWheelMesh ? 0.04 : 0.22,
+            color: new THREE.Color(isWheelMesh ? '#1e2228' : '#262b34'),
+            roughness: isWheelMesh ? 0.72 : 0.42,
+            metalness: isWheelMesh ? 0.06 : 0.18,
           });
         } else {
           obj.material = origMat.clone();
