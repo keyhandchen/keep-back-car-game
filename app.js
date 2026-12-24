@@ -26,6 +26,7 @@ import {
   pickModelKind,
   getModelKindLabel,
   extractDominantColor,
+  inferBodyType,
 } from './game3d.js';
 
 const STORAGE_KEY = 'cartail_dex_state_v1';
@@ -897,11 +898,11 @@ async function recognizeWithGemini(dataUrls, apiKey) {
     '你是台灣交通工具(含1986–2026汽車、EV電動車、以及捷運與輕軌車頭)辨識專家。請嚴格依序判斷：',
     '0.如果照片主體不是汽車、也不是捷運或輕軌(例如人、食物、寵物、風景、建築、玩具、文件等)，請直接回傳 {"b":"NONE","m":"NOT_VEHICLE"}。',
     '1.若為台灣捷運或輕軌車頭(如 台北捷運高運量、台北捷運文湖線、新北捷運環狀線、淡海/安坑輕軌、桃園機場捷運、台中捷運綠線、高雄捷運紅橘線、高雄輕軌)，b請填系統中文名(如 台北捷運)，m填車型中文名。',
-    '2.若為汽車，先精讀廠徽與銘牌/副標文字(CEFIRO、V6 24V、ALTIS、CAMRY、CIVIC、RAV4、CR-V、CX-5、GTI、Hybrid、EV)，有文字一律以文字為準。',
-    '3.勿因常見度盲猜 Corolla Altis；區分90-00s方正房車寬橫條尾飾板(Cefiro A32/A33、Camry、Galant、Accord)、Model 3 vs Model Y、RAV4 vs CR-V vs CX-5。',
-    '4.看有無排氣管區分油車/EV；無明確性能徽章勿猜性能版；同時精準標出車牌框 p:[ymin,xmin,ymax,xmax]（0-1000整數，無則null）。',
-    '只回傳純JSON(短欄位加速)：b=品牌/系統,m=車型,g=世代,y=年份區間,r=N|R|SR|SSR,w=[最低萬,最高萬],c=信心25-98,p=車牌框：',
-    '{"b":"","m":"","g":"","y":"2019-2024","r":"N","w":[50,68],"c":85,"p":[0,0,0,0]}',
+    '2.若為汽車，先精讀廠徽與銘牌/副標文字(CEFIRO、V6 24V、ALTIS、CAMRY、COROLLA CROSS、YARIS CROSS、CIVIC、RAV4、CR-V、HR-V、CX-5、CX-30、GTI、Hybrid、EV)，有文字一律以文字為準。',
+    '3.務必先判別「車體型態」再決定車型：休旅車/SUV(高底盤、黑色防刮輪拱或下側裙、尾門與後擋玻璃一體上掀、無凸出獨立後行李廂平台、後窗較直立) vs 房車/Sedan(低底盤、有明顯凸出三廂獨立後行李廂與傾斜後擋)。特別區分：Corolla Cross vs Altis、Yaris Cross vs Yaris、RAV4 vs Camry、CR-V/HR-V vs Civic、CX-5/CX-30 vs Mazda3、GLC/GLE vs C/E-Class、X1/X3/X5 vs 3/5系列、NX/RX/UX vs ES/IS、Model Y vs Model 3、Cefiro A32/A33 vs Camry。',
+    '4.看有無排氣管區分油車/EV；無明確性能徽章勿猜性能版；精準標出車牌框 p:[ymin,xmin,ymax,xmax]（0-1000整數，無則null）。',
+    '只回傳純JSON(短欄位加速)：b=品牌/系統,m=車型,t=車體(sedan|cross|suv|hatch|wagon|mpv|van|truck|coupe),g=世代,y=年份區間,r=N|R|SR|SSR,w=[最低萬,最高萬],c=信心25-98,p=車牌框：',
+    '{"b":"","m":"","t":"cross","g":"","y":"2019-2024","r":"N","w":[50,68],"c":85,"p":[0,0,0,0]}',
   ].join('\n');
 
   const imageParts = urls.map((u) => {
@@ -962,6 +963,8 @@ async function recognizeWithGemini(dataUrls, apiKey) {
   const plateBoxRaw = parsed.p ?? parsed.plateBox ?? null;
   const plateBox = Array.isArray(plateBoxRaw) && plateBoxRaw.length === 4 ? plateBoxRaw : null;
 
+  const VALID_BODIES = new Set(['sedan', 'cross', 'suv', 'hatch', 'wagon', 'mpv', 'van', 'truck', 'coupe']);
+  const rawBodyField = String(parsed.t ?? parsed.body ?? '').toLowerCase().trim();
   let mainCar = findCatalogMatch(brand, model, yearRange);
 
   if (!mainCar) {
@@ -970,18 +973,22 @@ async function recognizeWithGemini(dataUrls, apiKey) {
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-|-$/g, '');
 
+    const inferredBody = VALID_BODIES.has(rawBodyField)
+      ? rawBodyField
+      : inferBodyType({ brand, model, generation });
+
     mainCar = {
       id: `custom-${slug || Date.now()}`,
       brand: brand || '未知品牌',
       model: model || '未命名車型',
       generation: generation || 'AI 辨識',
       yearRange: yearRange || '年份待確認',
-      body: 'sedan',
+      body: inferredBody,
       rarity: RARITY_META[rarity] ? rarity : 'R',
       minWan,
       maxWan,
       colorHex: '#d5d2ca',
-      taillight: 'narrow-bar',
+      taillight: inferredBody === 'suv' ? 'wide-twin' : 'narrow-bar',
       clues: Array.isArray(parsed.clues) && parsed.clues.length ? parsed.clues : ['依據車尾輪廓與尾燈造型辨識'],
       silhouetteHint: 'AI 即時新增圖鑑',
       isCustom: true,

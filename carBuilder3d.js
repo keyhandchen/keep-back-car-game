@@ -13,22 +13,58 @@ export function isEvVehicle(car) {
   return car.powertrain === 'ev' || EV_IDS.has(car.id);
 }
 
+const CROSS_NAME_RE =
+  /\b(corolla\s*cross|yaris\s*cross|eclipse\s*cross|crossover|cross|hr-v|hrv|zr-v|cx-3|cx-30|kicks|juke|t-cross|t-roc|venue|kona|stonic|kamiq|karoq|ux|q2|gla|x1|x2|ix1|ex30|mg\s*zs|\bzs\b|asx|crosstrek|\bxv\b|c-hr|chr|countryman|u5|u6)\b/i;
+
+const SUV_NAME_RE =
+  /\b(suv|crossover|cross|rav4|cr-v|crv|hr-v|hrv|zr-v|cx-3|cx-30|cx-5|cx-60|cx-9|cx-90|kicks|x-trail|xtrail|juke|qashqai|tucson|santa\s*fe|venue|kona|sportage|sorento|stonic|forester|xv|crosstrek|outback|tiguan|t-roc|t-cross|touareg|karoq|kodiaq|kamiq|rx|nx|ux|lx|gx|tx|rz|glc|gle|gls|gla|glb|eqa|eqb|eqe\s*suv|eqs\s*suv|g-class|g\s*class|g\s*63|g\s*500|g\s*350|g\s*400|g\s*580|g63|g500|g350|g400|g580|x1|x2|x3|x4|x5|x6|x7|ix|ix1|ix3|q2|q3|q5|q7|q8|cayenne|macan|urus|cullinan|bentayga|purosangue|dbx|levante|grecale|stelvio|xc40|xc60|xc90|ex30|model\s*y|n7|urx|u6|u7|eclipse\s*cross|outlander|asx|zinger|mg\s*hs|mg\s*zs|hs|zs|defend|defender|evoque|velar|range\s*rover|discovery|wrangler|grand\s*cherokee)\b/i;
+
+const WAGON_NAME_RE =
+  /wagon|touring|avant|combi|variant|estate|shooting\s*brake|levorg|v60|v90|allroad|sw\b/i;
+
+const HATCH_NAME_RE =
+  /\b(hatch|hatchback|5d|5\s*door|five\s*door|yaris(?!\s*cross)|fit|jazz|golf|polo|focus(?!\s*wagon)|fiesta|fabia|scala|mazda\s*2|mazda2|swift|ignis|baleno|picanto|rio|i10|i20|i30|a-class|a180|a200|a250|a35|a45|1\s*series|118i|120i|m135i|mini|cooper|civic\s*hatch|type\s*r|gr\s*yaris|208|308|clio|megane|colt\s*plus|tiida|corolla\s*sport|auris|prius|ct\s*200h|ct200h|v40)\b|五門/i;
+
+const VAN_NAME_RE =
+  /\b(van|hiace|granvia|town\s*ace|veryca|j\s*space|caravelle|california|transporter|kombi|crafter|multivan|tourneo|starex|sprinter|every|kangoo|trafic|v-class|v\s*class|vito|id\.?\s*buzz)\b|廂型車|廂車/i;
+
+const MPV_NAME_RE =
+  /\b(mpv|alphard|vellfire|lm|sienna|sienta|wish|previa|odyssey|carnival|staria|custin|caddy|berlingo|rifter|sharan|touran|sportsvan|b-class|b\s*class|b\s*180|b\s*200|b180|b200|2\s*series\s*active|active\s*tourer|delica|zinger|livina|m7)\b/i;
+
+const TRUCK_NAME_RE =
+  /\b(truck|pickup|hilux|ranger|amarok|navara|triton|tacoma|tundra|f-150|f150|colorado|d-max|dmax)\b/i;
+
+export function inferBodyType(car) {
+  if (!car) return 'sedan';
+  const text = `${car.brand || ''} ${car.model || ''} ${car.generation || ''} ${car.silhouetteHint || ''}`;
+  // 跨界小休旅 (Cross) 必須優先於 Yaris / Corolla / Focus 等同名房車或掀背關鍵字
+  if (CROSS_NAME_RE.test(text)) return 'cross';
+  if (SUV_NAME_RE.test(text)) return 'suv';
+  if (WAGON_NAME_RE.test(text)) return 'wagon';
+  if (TRUCK_NAME_RE.test(text)) return 'truck';
+  if (VAN_NAME_RE.test(text)) return 'van';
+  if (MPV_NAME_RE.test(text)) return 'mpv';
+  if (HATCH_NAME_RE.test(text)) return 'hatch';
+  return car.body || 'sedan';
+}
+
 export function pickModelKind(car) {
   if (!car) return 'sedan';
-  if (car.body === 'coupe' || (car.rarity === 'SSR' && !car.isTransit)) return 'supercar';
-  if (
-    car.body === 'wagon' ||
-    /wagon|touring|avant|combi|variant|estate|shooting\s*brake|levorg/i.test(
-      `${car.model || ''} ${car.silhouetteHint || ''}`
-    )
-  ) {
-    return 'wagon';
+  const rawBody = car.isCustom || !car.body ? inferBodyType(car) : car.body;
+  const text = `${car.brand || ''} ${car.model || ''} ${car.silhouetteHint || ''}`;
+
+  // 車體型態永遠優先於稀有度 SSR（G-Class、Urus、Cullinan、Bentayga 等頂級休旅都正確使用 SUV 模型）
+  if (rawBody === 'cross' || ((rawBody === 'suv' || rawBody === 'hatch') && CROSS_NAME_RE.test(text))) {
+    return 'cross';
   }
+  if (rawBody === 'suv') return 'suv';
+  if (rawBody === 'wagon' || WAGON_NAME_RE.test(text)) return 'wagon';
+  if (rawBody === 'truck') return 'truck';
+  if (rawBody === 'van' || (!car.isTransit && VAN_NAME_RE.test(text))) return 'van';
+  if (rawBody === 'mpv') return 'mpv';
+  if (rawBody === 'hatch') return 'hatch';
+  if (rawBody === 'coupe' || (car.rarity === 'SSR' && !car.isTransit && rawBody !== 'sedan')) return 'supercar';
   if (isEvVehicle(car)) return 'ev';
-  if (car.body === 'mpv') return 'mpv';
-  if (car.body === 'truck') return 'truck';
-  if (car.body === 'hatch') return 'hatch';
-  if (car.body === 'suv') return 'suv';
   return 'sedan';
 }
 
@@ -36,10 +72,12 @@ export function getModelKindLabel(kind) {
   return (
     {
       sedan: '房車 Three.js 建模',
+      cross: '跨界小休旅 Three.js 建模',
       wagon: '旅行車 Three.js 建模',
       suv: '休旅 Three.js 建模',
-      hatch: '掀背 Three.js 建模',
+      hatch: '五門掀背 Three.js 建模',
       mpv: '商旅 Three.js 建模',
+      van: '廂型車 Three.js 建模',
       truck: '皮卡貨卡 Three.js 建模',
       ev: '純電 Three.js 建模',
       supercar: '超跑 Three.js 建模',

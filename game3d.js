@@ -6,12 +6,13 @@ import {
   buildProceduralCar3D,
   createRearBadgeTexture,
   extractDominantColor,
+  inferBodyType,
   isEvVehicle,
   pickModelKind,
   getModelKindLabel,
 } from './carBuilder3d.js';
 
-export { pickModelKind, getModelKindLabel, extractDominantColor };
+export { pickModelKind, getModelKindLabel, extractDominantColor, inferBodyType };
 
 function createAsphaltTextures() {
   const size = 512;
@@ -1072,7 +1073,7 @@ export function initGame3D(container) {
       // 電動車：科技感柔和電子雙音提醒
       playTone(ctx, { freq: 523.25, type: 'triangle', start: 0, duration: 0.18, gainPeak: 0.15, filterFreq: 2200 });
       playTone(ctx, { freq: 659.25, type: 'sine', start: 0.11, duration: 0.26, gainPeak: 0.14, filterFreq: 2400 });
-    } else if (kind === 'suv' || kind === 'mpv') {
+    } else if (kind === 'suv' || kind === 'mpv' || kind === 'van') {
       // 休旅／商旅：中低沉穩雙音喇叭
       for (const s of [0, 0.26]) {
         playTone(ctx, { freq: 293.66, type: 'sawtooth', start: s, duration: 0.18, gainPeak: 0.11, filterFreq: 1450 });
@@ -1118,7 +1119,7 @@ export function initGame3D(container) {
   });
 
   // Blender .glb 混合載入管線（有檔案時自動切換高質感模型，無檔案／載入中則無縫退回 Three.js 程式建模）
-  const AVAILABLE_GLB_KINDS = new Set(['ev', 'hatch', 'mpv', 'sedan', 'supercar', 'suv', 'truck', 'wagon']);
+  const AVAILABLE_GLB_KINDS = new Set(['cross', 'ev', 'hatch', 'mpv', 'sedan', 'supercar', 'suv', 'truck', 'van', 'wagon']);
   const gltfLoader = new GLTFLoader();
   const gltfTemplateCache = new Map();
   const gltfFailed = new Set();
@@ -1181,7 +1182,17 @@ export function initGame3D(container) {
     const clone = template.clone(true);
     const paintColor = new THREE.Color(overrideColor || car?.colorHex || '#dcdad4');
     const targetLen =
-      kind === 'truck' ? 4.85 : kind === 'mpv' ? 4.65 : kind === 'suv' ? 4.55 : kind === 'hatch' ? 4.05 : 4.45;
+      kind === 'truck' || kind === 'van'
+        ? 4.85
+        : kind === 'mpv'
+          ? 4.65
+          : kind === 'suv'
+            ? 4.55
+            : kind === 'cross'
+              ? 4.25
+              : kind === 'hatch'
+                ? 4.05
+                : 4.45;
     const wheels = [];
     const wheelSet = new Set();
 
@@ -1342,7 +1353,14 @@ export function initGame3D(container) {
       new THREE.PlaneGeometry(badgeW, badgeH),
       new THREE.MeshBasicMaterial({ map: badgeTex, transparent: true, depthWrite: false })
     );
-    const badgeY = kind === 'mpv' || kind === 'suv' ? size2.y * 0.62 : size2.y * 0.68;
+    const badgeY =
+      kind === 'van'
+        ? size2.y * 0.60
+        : kind === 'mpv' || kind === 'suv'
+          ? size2.y * 0.62
+          : kind === 'cross'
+            ? size2.y * 0.64
+            : size2.y * 0.68;
     badgePanel.position.set(0, badgeY, size2.z / 2 + 0.06);
     badgePanel.renderOrder = 6;
     wrapper.add(badgePanel);
