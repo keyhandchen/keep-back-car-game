@@ -903,12 +903,6 @@ export function initGame3D(container) {
               ? 220
               : 60;
 
-    if (mid < 20) {
-      warnState.visible = false;
-      warnSprite.visible = false;
-      return;
-    }
-
     // 依車價區間決定文案、顏色與字級縮放
     let labelText = '離它遠一點';
     let fontSize = 104;
@@ -920,7 +914,18 @@ export function initGame3D(container) {
     let pulseAmp;
     let pulseSpeed;
 
-    if (mid >= 800) {
+    if (mid < 20) {
+      // 低於 20 萬：藍字黑框「別人的愛車」，下方同樣顯示折舊後現值價格
+      labelText = '別人的愛車';
+      fontSize = 96;
+      factor = 0.88;
+      fillColor = '#38bdf8';
+      strokeColor = 'rgba(15, 18, 24, 0.96)';
+      strokeWidth = 20;
+      glowColor = 'rgba(0, 0, 0, 0.22)';
+      pulseAmp = 0.015;
+      pulseSpeed = 0.0028;
+    } else if (mid >= 800) {
       labelText = '離它遠一點';
       factor = 1.9 + Math.min(0.55, (mid - 800) / 2200);
       fillColor = '#b00018';
