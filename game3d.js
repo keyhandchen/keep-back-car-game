@@ -118,8 +118,8 @@ function createForzaEnvironmentMap(pmrem, themeName = 'day') {
   });
   envScene.add(new THREE.Mesh(domeGeo, domeMat));
 
-  // 深色地面反射，讓車側腰線產生明暗對比（關鍵的寫實汽車反射層次）
-  const floorMat = new THREE.MeshBasicMaterial({ color: isNight ? 0x0a0d14 : isDusk ? 0x26201f : 0x2c3035 });
+  // 乾淨明亮的地面反射，避免低角度旋轉時車側反射成死黑
+  const floorMat = new THREE.MeshBasicMaterial({ color: isNight ? 0x202a3d : isDusk ? 0x5c4f49 : 0x6e7782 });
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), floorMat);
   floor.rotation.x = -Math.PI / 2;
   floor.position.y = -2.2;
@@ -480,9 +480,14 @@ export function initGame3D(container) {
   rim.position.set(-6, 5, -9);
   scene.add(rim);
 
-  const sideFill = new THREE.DirectionalLight(0xeef4ff, 0.35);
-  sideFill.position.set(-9, 3.2, 6.5);
+  // 360° 柔和環繞補光，確保旋轉視角到車身任何角度都不會發黑或出現死角陰影
+  const sideFill = new THREE.DirectionalLight(0xf4f7ff, 0.72);
+  sideFill.position.set(-9, 4.5, 7.5);
   scene.add(sideFill);
+
+  const rearFill = new THREE.DirectionalLight(0xf4f7ff, 0.58);
+  rearFill.position.set(8, 3.8, -8.5);
+  scene.add(rearFill);
 
   // Ground & asphalt road
   const groundMat = new THREE.MeshStandardMaterial({ color: initTheme.groundColor, roughness: 0.96, metalness: 0.0 });
@@ -1118,32 +1123,56 @@ export function initGame3D(container) {
   const gltfTemplateCache = new Map();
   const gltfFailed = new Set();
 
-  // 共用頂點法線平滑化（消除低面數模型的稜角切面反光，讓車漆如液態玻璃般滑順）
-  function smoothGeometryNormals(geometry) {
+  // 依夾角門檻平滑法線（僅合併夾角 < 48° 的相鄰曲面，保留銳利車身稜線且徹底杜絕旋轉時發黑／髒污陰影）
+  function smoothGeometryNormalsByAngle(geometry, maxAngleDeg = 48) {
     if (!geometry || !geometry.attributes?.position) return geometry;
+    // 若原始 GLB 已具備高品質作者法線，優先保留並在必要時重新計算
+    if (geometry.attributes.normal && geometry.attributes.normal.count === geometry.attributes.position.count) {
+      return geometry;
+    }
     const g = geometry.clone();
     g.computeVertexNormals();
     const pos = g.attributes.position;
     const norm = g.attributes.normal;
-    const accum = new Map();
-    const quant = (v) => Math.round(v * 500);
+    const cosLimit = Math.cos((maxAngleDeg * Math.PI) / 180);
+    const quant = (v) => Math.round(v * 1000);
+    const groups = new Map();
     for (let i = 0; i < pos.count; i += 1) {
       const k = `${quant(pos.getX(i))},${quant(pos.getY(i))},${quant(pos.getZ(i))}`;
-      let sum = accum.get(k);
-      if (!sum) {
-        sum = [0, 0, 0];
-        accum.set(k, sum);
+      let list = groups.get(k);
+      if (!list) {
+        list = [];
+        groups.set(k, list);
       }
-      sum[0] += norm.getX(i);
-      sum[1] += norm.getY(i);
-      sum[2] += norm.getZ(i);
+      list.push(i);
     }
-    for (let i = 0; i < pos.count; i += 1) {
-      const k = `${quant(pos.getX(i))},${quant(pos.getY(i))},${quant(pos.getZ(i))}`;
-      const sum = accum.get(k);
-      const len = Math.hypot(sum[0], sum[1], sum[2]) || 1;
-      norm.setXYZ(i, sum[0] / len, sum[1] / len, sum[2] / len);
+    const out = new Float32Array(norm.array.length);
+    for (const list of groups.values()) {
+      for (const i of list) {
+        const nx = norm.getX(i);
+        const ny = norm.getY(i);
+        const nz = norm.getZ(i);
+        let sx = nx;
+        let sy = ny;
+        let sz = nz;
+        for (const j of list) {
+          if (i === j) continue;
+          const ox = norm.getX(j);
+          const oy = norm.getY(j);
+          const oz = norm.getZ(j);
+          if (nx * ox + ny * oy + nz * oz >= cosLimit) {
+            sx += ox;
+            sy += oy;
+            sz += oz;
+          }
+        }
+        const len = Math.hypot(sx, sy, sz) || 1;
+        out[i * 3] = sx / len;
+        out[i * 3 + 1] = sy / len;
+        out[i * 3 + 2] = sz / len;
+      }
     }
+    norm.array.set(out);
     norm.needsUpdate = true;
     return g;
   }
@@ -1152,24 +1181,40 @@ export function initGame3D(container) {
     const clone = template.clone(true);
     const paintColor = new THREE.Color(overrideColor || car?.colorHex || '#dcdad4');
     const targetLen =
-      kind === 'truck' ? 4.9 : kind === 'mpv' ? 4.7 : kind === 'suv' ? 4.55 : kind === 'hatch' ? 4.05 : 4.45;
+      kind === 'truck' ? 4.85 : kind === 'mpv' ? 4.65 : kind === 'suv' ? 4.55 : kind === 'hatch' ? 4.05 : 4.45;
     const wheels = [];
+    const wheelSet = new Set();
 
     clone.traverse((obj) => {
       const objName = obj.name || '';
       const lname = objName.toLowerCase();
+      // 只收集最外層輪組節點，避免父節點與子網格重複加入導致轉速翻倍或歪斜
       if (objName.startsWith('Wheel_') || lname.includes('wheel')) {
-        wheels.push(obj);
+        let hasWheelAncestor = false;
+        let p = obj.parent;
+        while (p && p !== clone) {
+          const pn = (p.name || '').toLowerCase();
+          if ((p.name || '').startsWith('Wheel_') || pn.includes('wheel')) {
+            hasWheelAncestor = true;
+            break;
+          }
+          p = p.parent;
+        }
+        if (!hasWheelAncestor && !wheelSet.has(obj)) {
+          wheelSet.add(obj);
+          wheels.push(obj);
+        }
       }
       if (!obj.isMesh) return;
       obj.castShadow = true;
       obj.receiveShadow = true;
       if (obj.geometry) {
-        obj.geometry = smoothGeometryNormals(obj.geometry);
+        obj.geometry = smoothGeometryNormalsByAngle(obj.geometry, 48);
       }
       if (obj.material) {
         const origMat = obj.material;
         const mName = `${origMat.name || ''} ${objName}`.toLowerCase();
+        const isWheelMesh = lname.includes('wheel');
         if (
           mName.includes('carpaint') ||
           mName.includes('paint') ||
@@ -1178,83 +1223,79 @@ export function initGame3D(container) {
           mName === 'orange' ||
           mName.startsWith('orange ')
         ) {
-          // Forza Horizon 等級多層金屬烤漆＋透明金油層＋細緻銀粉微粒質感
+          // 乾淨純淨的 Forza 風格金屬烤漆（移除無 UV 網格上的 bumpMap，徹底消除旋轉時發黑與髒污感）
+          const paintLum = 0.299 * paintColor.r + 0.587 * paintColor.g + 0.114 * paintColor.b;
+          const adaptiveMetalness = paintLum > 0.65 ? 0.14 : paintLum > 0.35 ? 0.28 : 0.38;
+          const adaptiveEnvInt = paintLum > 0.65 ? 1.15 : paintLum > 0.35 ? 1.35 : 1.55;
           obj.material = new THREE.MeshPhysicalMaterial({
             color: paintColor,
-            metalness: 0.56,
-            roughness: 0.22,
+            metalness: adaptiveMetalness,
+            roughness: paintLum > 0.65 ? 0.20 : 0.24,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.032,
-            ior: 1.52,
-            reflectivity: 1.0,
-            bumpMap: flakeBumpTex,
-            bumpScale: 0.0022,
+            clearcoatRoughness: 0.06,
+            ior: 1.5,
+            reflectivity: 0.9,
             flatShading: false,
-            envMapIntensity: 2.1,
+            envMapIntensity: adaptiveEnvInt,
           });
         } else if (mName.includes('caraccent') || mName.includes('darkorange')) {
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: paintColor.clone().multiplyScalar(0.66),
-            metalness: 0.48,
-            roughness: 0.26,
-            clearcoat: 0.92,
-            clearcoatRoughness: 0.06,
-            ior: 1.5,
+            color: paintColor.clone().multiplyScalar(0.74),
+            metalness: 0.32,
+            roughness: 0.28,
+            clearcoat: 0.85,
+            clearcoatRoughness: 0.09,
             flatShading: false,
-            envMapIntensity: 1.65,
+            envMapIntensity: 1.25,
           });
         } else if (mName.includes('window') || mName.includes('glass')) {
-          // 深邃陶瓷隔熱紙玻璃（強化天空與地平線鏡面反射）
+          // 深色高反光陶瓷隔熱紙玻璃
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color('#050a14'),
-            metalness: 0.18,
-            roughness: 0.02,
+            color: new THREE.Color('#0c1524'),
+            metalness: 0.16,
+            roughness: 0.04,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.015,
-            ior: 1.5,
-            reflectivity: 1.0,
+            clearcoatRoughness: 0.03,
             flatShading: false,
-            envMapIntensity: 2.65,
+            envMapIntensity: 1.9,
           });
         } else if (mName.includes('taillight')) {
-          // 寶石紅透明燈殼＋均勻光條尾燈
+          // 飽和寶石紅透明燈殼尾燈
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color('#b80c0c'),
-            emissive: new THREE.Color('#ff1c10'),
-            emissiveIntensity: 2.2,
-            roughness: 0.12,
-            metalness: 0.08,
+            color: new THREE.Color('#c91212'),
+            emissive: new THREE.Color('#ff1e12'),
+            emissiveIntensity: 2.0,
+            roughness: 0.14,
+            metalness: 0.06,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.04,
-            envMapIntensity: 1.8,
+            clearcoatRoughness: 0.05,
           });
         } else if (mName.includes('headlight')) {
           // 晶透 LED 投射頭燈
           obj.material = new THREE.MeshPhysicalMaterial({
             color: new THREE.Color('#fffdf6'),
             emissive: new THREE.Color('#fff4d6'),
-            emissiveIntensity: 1.9,
-            roughness: 0.06,
-            metalness: 0.1,
+            emissiveIntensity: 1.85,
+            roughness: 0.08,
+            metalness: 0.08,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.03,
-            envMapIntensity: 2.0,
+            clearcoatRoughness: 0.04,
           });
         } else if (mName.includes('grey') || mName.includes('rim')) {
-          // 亮面切削鑽石鋁圈
+          // 乾淨亮面鑽石切削鋁圈
           obj.material = new THREE.MeshStandardMaterial({
-            color: new THREE.Color('#dce3ec'),
-            metalness: 0.96,
-            roughness: 0.12,
-            envMapIntensity: 2.1,
+            color: new THREE.Color('#d8e0ea'),
+            metalness: 0.88,
+            roughness: 0.16,
+            envMapIntensity: 1.5,
           });
         } else if (mName.includes('black') || mName.includes('tire')) {
-          // 霧面硫化橡膠輪胎與緞面黑飾件
-          const mat = origMat.clone();
-          mat.color?.set('#14171d');
-          if ('roughness' in mat) mat.roughness = lname.includes('wheel') ? 0.86 : 0.42;
-          if ('metalness' in mat) mat.metalness = lname.includes('wheel') ? 0.04 : 0.25;
-          obj.material = mat;
+          // 乾淨霧面橡膠輪胎與深黑飾件
+          obj.material = new THREE.MeshStandardMaterial({
+            color: new THREE.Color(isWheelMesh ? '#1a1d22' : '#22262e'),
+            roughness: isWheelMesh ? 0.86 : 0.45,
+            metalness: isWheelMesh ? 0.04 : 0.22,
+          });
         } else {
           obj.material = origMat.clone();
         }

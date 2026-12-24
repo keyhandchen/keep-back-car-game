@@ -1487,7 +1487,7 @@ function openResultModal(ctx) {
       photoDataUrl && photoDataUrl.startsWith('data:image/') && !photoDataUrl.startsWith('data:image/svg')
         ? photoDataUrl
         : null;
-    extractDominantColor(useRealPhoto).then((dominantColor) => {
+    resolvePhotoColor(useRealPhoto).then((dominantColor) => {
       miniViewer3D.showCar(car, { photoDataUrl: useRealPhoto, overrideColor: dominantColor });
       updateStage3DCar(car, { photoDataUrl: useRealPhoto, overrideColor: dominantColor });
       requestAnimationFrame(() => miniViewer3D.resize());
@@ -2722,6 +2722,29 @@ try {
   game3D = null;
 }
 
+const photoColorCache = new Map();
+let stageColorReqId = 0;
+
+function getPhotoCacheKey(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== 'string') return '';
+  return `${dataUrl.length}:${dataUrl.slice(-48)}`;
+}
+
+function getCachedPhotoColor(dataUrl) {
+  const key = getPhotoCacheKey(dataUrl);
+  return key ? photoColorCache.get(key) || null : null;
+}
+
+function resolvePhotoColor(dataUrl) {
+  const key = getPhotoCacheKey(dataUrl);
+  if (!key) return Promise.resolve(null);
+  if (photoColorCache.has(key)) return Promise.resolve(photoColorCache.get(key));
+  return extractDominantColor(dataUrl).then((color) => {
+    if (color) photoColorCache.set(key, color);
+    return color;
+  });
+}
+
 function updateStage3DCar(car, options = {}) {
   if (!car) return;
   const entry = state.garage[car.id];
@@ -2750,11 +2773,30 @@ function updateStage3DCar(car, options = {}) {
         : entry?.photoDataUrl && entry.photoDataUrl.startsWith('data:image/')
           ? entry.photoDataUrl
           : null;
+    const isRealPhoto =
+      Boolean(photo) && photo.startsWith('data:image/') && !photo.startsWith('data:image/svg');
+    const cachedColor = isRealPhoto ? getCachedPhotoColor(photo) : null;
+    const initialColor = options.overrideColor || cachedColor || null;
+    const priceMidWan = Math.round((low + high) / 2);
+    const reqId = ++stageColorReqId;
+
     game3D.showCar(car, advice, {
       photoDataUrl: photo,
-      overrideColor: options.overrideColor || null,
-      priceMidWan: Math.round((low + high) / 2),
+      overrideColor: initialColor,
+      priceMidWan,
     });
+
+    if (isRealPhoto && !initialColor) {
+      resolvePhotoColor(photo).then((dominantColor) => {
+        if (dominantColor && reqId === stageColorReqId && game3D) {
+          game3D.showCar(car, advice, {
+            photoDataUrl: photo,
+            overrideColor: dominantColor,
+            priceMidWan,
+          });
+        }
+      });
+    }
   }
 }
 

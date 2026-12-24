@@ -654,11 +654,12 @@ function createEmblemTexture(car, isEv) {
 }
 
 /**
- * 從上傳的照片中央取樣平均車漆主色（避開邊緣天空／柏油路）
+ * 從實拍照片的車身板件區域以顏色直方圖分群取出最接近實車的烤漆主色
+ * （避開天空、後擋風玻璃、車牌與路面陰影；正確保留白車、黑車、銀車與飽和車色）
  */
 export function extractDominantColor(dataUrl) {
   return new Promise((resolve) => {
-    if (!dataUrl || !dataUrl.startsWith('data:image/')) {
+    if (!dataUrl || !dataUrl.startsWith('data:image/') || dataUrl.startsWith('data:image/svg')) {
       resolve(null);
       return;
     }
@@ -667,38 +668,112 @@ export function extractDominantColor(dataUrl) {
     img.onload = () => {
       try {
         const c = document.createElement('canvas');
-        const sw = 32;
-        const sh = 32;
+        const sw = 48;
+        const sh = 48;
         c.width = sw;
         c.height = sh;
         const ctx = c.getContext('2d');
-        // 取中央區域 40% x 35%（避開天空與地板）
-        const sx = img.width * 0.3;
-        const sy = img.height * 0.32;
-        const rw = img.width * 0.4;
-        const rh = img.height * 0.34;
+        // 取車身中下段區域（避開上方後擋玻璃與最下方柏油影子）
+        const sx = img.width * 0.22;
+        const sy = img.height * 0.42;
+        const rw = img.width * 0.56;
+        const rh = img.height * 0.30;
         ctx.drawImage(img, sx, sy, rw, rh, 0, 0, sw, sh);
         const data = ctx.getImageData(0, 0, sw, sh).data;
-        let r = 0;
-        let g = 0;
-        let b = 0;
-        let count = 0;
-        for (let i = 0; i < data.length; i += 4) {
-          const lum = data[i] * 0.299 + data[i + 1] * 0.587 + data[i + 2] * 0.114;
-          // 排除過暗陰影與過亮反光
-          if (lum < 22 || lum > 240) continue;
-          r += data[i];
-          g += data[i + 1];
-          b += data[i + 2];
-          count += 1;
+
+        const bucketStep = 24;
+        const buckets = new Map();
+        let darkPixels = 0;
+        let brightPixels = 0;
+        let validTotal = 0;
+
+        for (let y = 0; y < sh; y += 1) {
+          for (let x = 0; x < sw; x += 1) {
+            // 跳過中央偏下常見車牌矩形區域（x: 34%~66%, y: 40%~82%）
+            const nx = x / sw;
+            const ny = y / sh;
+            if (nx > 0.34 && nx < 0.66 && ny > 0.40 && ny < 0.82) continue;
+
+            const idx = (y * sw + x) * 4;
+            const r = data[idx];
+            const g = data[idx + 1];
+            const b = data[idx + 2];
+            const lum = r * 0.299 + g * 0.587 + b * 0.114;
+            const maxC = Math.max(r, g, b);
+            const minC = Math.min(r, g, b);
+            const sat = maxC - minC;
+
+            validTotal += 1;
+            if (lum < 48) darkPixels += 1;
+            if (lum > 205 && sat < 35) brightPixels += 1;
+
+            // 中央權重略高於邊緣，降低背景干擾
+            const edgeDist = Math.abs(nx - 0.5);
+            let weight = edgeDist < 0.32 ? 1.25 : 0.8;
+            // 有彩度的車漆給予適度加權，避免被大面積灰暗陰影搶走
+            if (sat > 42) weight *= 1.3;
+            // 略微降權過亮死白反光與極暗死黑
+            if (lum > 246 || lum < 14) weight *= 0.45;
+
+            const br = Math.min(10, Math.round(r / bucketStep));
+            const bg = Math.min(10, Math.round(g / bucketStep));
+            const bb = Math.min(10, Math.round(b / bucketStep));
+            const key = `${br},${bg},${bb}`;
+            let entry = buckets.get(key);
+            if (!entry) {
+              entry = { br, bg, bb, w: 0, rs: 0, gs: 0, bs: 0, count: 0 };
+              buckets.set(key, entry);
+            }
+            entry.w += weight;
+            entry.rs += r * weight;
+            entry.gs += g * weight;
+            entry.bs += b * weight;
+            entry.count += 1;
+          }
         }
-        if (count === 0) {
+
+        if (validTotal === 0 || buckets.size === 0) {
           resolve(null);
           return;
         }
-        const rr = Math.round(r / count);
-        const gg = Math.round(g / count);
-        const bb = Math.round(b / count);
+
+        // 若明顯是純黑／深炭車，直接回傳自然金屬深色避免誤吸反光白斑
+        if (darkPixels / validTotal > 0.62) {
+          resolve('#1c2026');
+          return;
+        }
+        // 若明顯是珍珠白／純白車，確保亮度乾淨不發灰
+        if (brightPixels / validTotal > 0.52) {
+          resolve('#eef0f2');
+          return;
+        }
+
+        let best = null;
+        for (const entry of buckets.values()) {
+          if (!best || entry.w > best.w) best = entry;
+        }
+
+        // 合併主色群周圍相鄰色階取得更平順精準的真實車漆 RGB
+        let totalW = 0;
+        let rs = 0;
+        let gs = 0;
+        let bs = 0;
+        for (const entry of buckets.values()) {
+          if (
+            Math.abs(entry.br - best.br) <= 1 &&
+            Math.abs(entry.bg - best.bg) <= 1 &&
+            Math.abs(entry.bb - best.bb) <= 1
+          ) {
+            totalW += entry.w;
+            rs += entry.rs;
+            gs += entry.gs;
+            bs += entry.bs;
+          }
+        }
+
+        const rr = Math.min(248, Math.max(18, Math.round(rs / totalW)));
+        const gg = Math.min(248, Math.max(18, Math.round(gs / totalW)));
+        const bb = Math.min(248, Math.max(18, Math.round(bs / totalW)));
         resolve(
           `#${rr.toString(16).padStart(2, '0')}${gg.toString(16).padStart(2, '0')}${bb.toString(16).padStart(2, '0')}`
         );
@@ -717,16 +792,17 @@ export function buildProceduralCar3D(car, options = {}) {
   const isEv = isEvVehicle(car);
   const isSport = car?.rarity === 'SR' || car?.rarity === 'SSR' || kind === 'supercar';
   const bodyColor = new THREE.Color(overrideColor || car?.colorHex || '#dcdad4');
+  const bodyLum = 0.299 * bodyColor.r + 0.587 * bodyColor.g + 0.114 * bodyColor.b;
 
   const mats = {
     paint: new THREE.MeshPhysicalMaterial({
       name: 'CarPaint',
       color: bodyColor,
-      metalness: 0.62,
-      roughness: 0.2,
+      metalness: bodyLum > 0.65 ? 0.16 : bodyLum > 0.35 ? 0.34 : 0.48,
+      roughness: bodyLum > 0.65 ? 0.18 : 0.22,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
-      envMapIntensity: 1.45,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: bodyLum > 0.65 ? 1.35 : 1.7,
     }),
     glass: new THREE.MeshPhysicalMaterial({
       name: 'Glass',
