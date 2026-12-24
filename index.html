@@ -285,12 +285,12 @@
           <article class="changelog-item">
             <time class="changelog-date" datetime="2026-12-24">2026-12-24</time>
             <ul class="changelog-points">
-              <li>擴充為 **11 大獨立 Tomica 風格 3D 車型（`.glb`）**：新增高離地間隙、方正車頂與越野大胎的吉普／硬派越野 **`jeep.glb`**（並收錄 Wrangler / Gladiator / Land Cruiser 250 / LC70 / FJ Cruiser / Bronco / Pajero / Grenadier，既有 Jimny / Defender / G-Class 同步套用）。</li>
-              <li>精準實拍車色一致化：移除烤漆人工 HSL 飽和度／亮度偏移，並於 Gemini AI 回傳新增 **`k=#RRGGBB`** 實車色碼直接存檔套用（舊紀錄自動以顏色直方圖取色）。</li>
-              <li>新增高頂方正廂型車 **`van.glb`** 與跨界小休旅 **`cross.glb`**，並重新微調全車系比例與 `48°` 稜線法線。</li>
-              <li>修正休旅車／房車辨識與建模優先權：Gemini 回傳新增車體欄位 `t` 與台灣易混淆對照；車體型態永遠優先於稀有度 `SSR` 與 `EV`，五門（5D）與 Hatchback 統一歸類為 `hatch`（五門掀背）。</li>
-              <li>大幅擴充圖鑑：新增 **VW Passat 四門房車**、**Honda Odyssey**、**MB B-Class (mpv)**、**5 款 VW 廂型車**、**7 款熱門廂型車**、**7 款 Luxgen 納智捷**，以及 **28 款 MPV／五門掀背車型**。</li>
-              <li>全車系升級為 **Tomica 合金小車風格**：乾淨高光琺瑯烤漆、亮銀電鍍輪圈、深煙燻透明塑料車窗、鮮紅／象牙白頭尾燈，並修正旋轉發黑與輪胎比例。</li>
+              <li>3D 主舞台上方資訊列新增**車型類別標籤**（顯示為 `年份 · 車型 · 價格`）。</li>
+              <li>擴充 1986–2026 台灣圖鑑至 **345 款**（337 款汽車＋8 款捷運／輕軌）：再補齊 **58 款台灣經典與主力車系**（Vios / Innova / Crown / Laser / Liata / Metrostar / City / Stream / 350Z / 370Z / Freeca / Space Gear / Galant / Savrin / Outlander / Fortis / Mazda6 / CX-9 / Elantra / Santa Fe / Sorento / Vitara / Levorg / A4 / A6 / Q3 / Q5 / Q7 / 7 Series / X1 / X6 / Z4 / CLS / GLB / GLE / GLS / Volvo 240 / 850 / S60 / V60 / XC90 / Peugeot 406 等）與 **5 款 Saab 紳寶**。</li>
+              <li>大幅擴充 `NEW_CAR_PRICE_DB` 台灣參考新車牌價資料庫（**46 → 152 款**），搭配既有逐年（`2000–2026`）折舊與車商收購價換算引擎。</li>
+              <li>擴充為 **11 大獨立 Tomica 風格 3D 車型（`.glb`）**：新增吉普／硬派越野 **`jeep.glb`**、廂型車 **`van.glb`** 與跨界小休旅 **`cross.glb`**。</li>
+              <li>精準實拍車色一致化：移除烤漆人工 HSL 偏移，並於 Gemini AI 回傳新增 **`k=#RRGGBB`** 實車色碼直接存檔套用。</li>
+              <li>修正休旅車／房車辨識與建模優先權：Gemini 回傳新增車體欄位 `t`；車體型態永遠優先於 `SSR` 與 `EV`，五門（5D）與 Hatchback 統一歸類為 `hatch`（五門掀背）。</li>
             </ul>
           </article>
           <article class="changelog-item">

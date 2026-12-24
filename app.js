@@ -2777,8 +2777,10 @@ function updateStage3DCar(car, options = {}) {
   );
   const advice = getSafeDistanceAdvice(low, high);
 
+  const kind = pickModelKind(car);
+  const shortBodyLabel = getModelKindLabel(kind).replace(/\s*Three\.js\s*建模\s*/g, '');
   if (el.hudLeadMeta) {
-    el.hudLeadMeta.textContent = `${car.yearRange} · ${formatWanRangeText(low, high)}`;
+    el.hudLeadMeta.textContent = `${car.yearRange} · ${shortBodyLabel} · ${formatWanRangeText(low, high)}`;
   }
   if (el.hudLeadName) {
     el.hudLeadName.textContent = `${car.brand} ${car.model}`;
