@@ -874,7 +874,7 @@ export function initGame3D(container) {
   // Floating 3D warning label ("離它遠一點") above expensive cars
   const warnCanvas = document.createElement('canvas');
   warnCanvas.width = 768;
-  warnCanvas.height = 192;
+  warnCanvas.height = 256;
   const warnCtx = warnCanvas.getContext('2d');
   const warnTex = new THREE.CanvasTexture(warnCanvas);
   warnTex.colorSpace = THREE.SRGBColorSpace;
@@ -891,7 +891,7 @@ export function initGame3D(container) {
 
   let warnState = { visible: false, baseScaleW: 2.0, baseScaleH: 0.5, baseY: 2.35, pulseAmp: 0.03, pulseSpeed: 0.004 };
 
-  function updateWarningLabel(priceMidWan, level) {
+  function updateWarningLabel(priceMidWan, level, priceLabel = '') {
     const mid =
       typeof priceMidWan === 'number' && !Number.isNaN(priceMidWan)
         ? priceMidWan
@@ -982,16 +982,33 @@ export function initGame3D(container) {
     warnCtx.lineJoin = 'round';
     warnCtx.miterLimit = 2;
 
+    const hasPrice = Boolean(priceLabel);
+    const titleY = hasPrice ? 96 : warnCanvas.height / 2;
+
     // 外層柔光陰影提升淺色天空與背景辨識度
     warnCtx.shadowColor = glowColor;
     warnCtx.shadowBlur = 18;
     warnCtx.strokeStyle = strokeColor;
     warnCtx.lineWidth = strokeWidth;
-    warnCtx.strokeText(labelText, warnCanvas.width / 2, warnCanvas.height / 2 + 4);
+    warnCtx.strokeText(labelText, warnCanvas.width / 2, titleY);
 
     warnCtx.shadowBlur = 0;
     warnCtx.fillStyle = fillColor;
-    warnCtx.fillText(labelText, warnCanvas.width / 2, warnCanvas.height / 2 + 4);
+    warnCtx.fillText(labelText, warnCanvas.width / 2, titleY);
+
+    // 在警示文字正下方、車頂正上方顯示折舊後現值
+    if (hasPrice) {
+      warnCtx.font = '900 58px "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif';
+      warnCtx.shadowColor = 'rgba(0, 0, 0, 0.35)';
+      warnCtx.shadowBlur = 10;
+      warnCtx.strokeStyle = 'rgba(15, 18, 24, 0.94)';
+      warnCtx.lineWidth = 15;
+      warnCtx.strokeText(priceLabel, warnCanvas.width / 2, 198);
+      warnCtx.shadowBlur = 0;
+      warnCtx.fillStyle = '#ffffff';
+      warnCtx.fillText(priceLabel, warnCanvas.width / 2, 198);
+    }
+
     warnCtx.restore();
     warnTex.needsUpdate = true;
 
@@ -1401,7 +1418,7 @@ export function initGame3D(container) {
     distMat.color.setHex(DISTANCE_COLORS[level] || DISTANCE_COLORS.mild);
     targetCarZ =
       level === 'danger' ? -2.2 : level === 'high' ? -1.4 : level === 'warn' ? -0.7 : 0.0;
-    updateWarningLabel(options.priceMidWan, level);
+    updateWarningLabel(options.priceMidWan, level, options.priceLabel || '');
 
     const photoKey = options.photoDataUrl ? options.photoDataUrl.slice(-32) : 'none';
     const key = `${car.id}:${photoKey}:${options.overrideColor || ''}`;
@@ -1568,6 +1585,8 @@ export function initMiniViewer3D(container) {
   const envMap = createForzaEnvironmentMap(pmrem, 'day');
   pmrem.dispose();
   scene.environment = envMap.texture;
+
+  const controls = new OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
   controls.enablePan = false;
   controls.autoRotate = true;

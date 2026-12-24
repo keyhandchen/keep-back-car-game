@@ -2801,12 +2801,14 @@ function updateStage3DCar(car, options = {}) {
     const cachedColor = isRealPhoto ? getCachedPhotoColor(photo) : null;
     const initialColor = options.overrideColor || entry?.detectedColor || cachedColor || null;
     const priceMidWan = Math.round((low + high) / 2);
+    const priceLabel = formatWanRangeText(low, high);
     const reqId = ++stageColorReqId;
 
     game3D.showCar(car, advice, {
       photoDataUrl: photo,
       overrideColor: initialColor,
       priceMidWan,
+      priceLabel,
     });
 
     if (isRealPhoto && !initialColor) {
@@ -2816,6 +2818,7 @@ function updateStage3DCar(car, options = {}) {
             photoDataUrl: photo,
             overrideColor: dominantColor,
             priceMidWan,
+            priceLabel,
           });
         }
       });

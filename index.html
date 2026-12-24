@@ -285,12 +285,12 @@
           <article class="changelog-item">
             <time class="changelog-date" datetime="2026-12-24">2026-12-24</time>
             <ul class="changelog-points">
+              <li>3D 場景浮動標籤升級：在「離它遠一點」正下方、車頂正上方直接顯示**折舊後現值價格**（白字黑框，日夜皆清晰）。</li>
+              <li>電動車（EV）車牌改為**藍底白字**識別，一般車維持**白底黑字**。</li>
+              <li>修正彈窗「3D 對應建模」空白問題（補回 `initMiniViewer3D` 的 `OrbitControls` 初始化）。</li>
+              <li>修正多台車殘值高於新車價的問題（所有車款與 2026 年式皆套用新車價上限保護）。</li>
               <li>3D 主舞台上方資訊列新增**車型類別標籤**（顯示為 `年份 · 車型 · 價格`）。</li>
-              <li>擴充 1986–2026 台灣圖鑑至 **345 款**（337 款汽車＋8 款捷運／輕軌）：再補齊 **58 款台灣經典與主力車系**（Vios / Innova / Crown / Laser / Liata / Metrostar / City / Stream / 350Z / 370Z / Freeca / Space Gear / Galant / Savrin / Outlander / Fortis / Mazda6 / CX-9 / Elantra / Santa Fe / Sorento / Vitara / Levorg / A4 / A6 / Q3 / Q5 / Q7 / 7 Series / X1 / X6 / Z4 / CLS / GLB / GLE / GLS / Volvo 240 / 850 / S60 / V60 / XC90 / Peugeot 406 等）與 **5 款 Saab 紳寶**。</li>
-              <li>大幅擴充 `NEW_CAR_PRICE_DB` 台灣參考新車牌價資料庫（**46 → 152 款**），搭配既有逐年（`2000–2026`）折舊與車商收購價換算引擎。</li>
-              <li>擴充為 **11 大獨立 Tomica 風格 3D 車型（`.glb`）**：新增吉普／硬派越野 **`jeep.glb`**、廂型車 **`van.glb`** 與跨界小休旅 **`cross.glb`**。</li>
-              <li>精準實拍車色一致化：移除烤漆人工 HSL 偏移，並於 Gemini AI 回傳新增 **`k=#RRGGBB`** 實車色碼直接存檔套用。</li>
-              <li>修正休旅車／房車辨識與建模優先權：Gemini 回傳新增車體欄位 `t`；車體型態永遠優先於 `SSR` 與 `EV`，五門（5D）與 Hatchback 統一歸類為 `hatch`（五門掀背）。</li>
+              <li>擴充 1986–2026 台灣圖鑑至 **345 款**，並將 `NEW_CAR_PRICE_DB` 擴充至 **152 款**、3D 車型擴充為 **11 大獨立 Tomica 風格 `.glb`**。</li>
             </ul>
           </article>
           <article class="changelog-item">

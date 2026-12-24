@@ -645,15 +645,15 @@ function createPlateTexture(car, isEv) {
   c.width = 512;
   c.height = 224;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#f5f5f2';
+  // 電動車使用藍底白字識別；一般車使用白底黑字
+  ctx.fillStyle = isEv ? '#1565c0' : '#f5f5f2';
   ctx.fillRect(0, 0, c.width, c.height);
 
-  // 電動車使用淡綠邊框識別
-  ctx.strokeStyle = isEv ? '#2b8a57' : '#252629';
-  ctx.lineWidth = isEv ? 18 : 10;
+  ctx.strokeStyle = isEv ? '#ffffff' : '#252629';
+  ctx.lineWidth = isEv ? 14 : 10;
   ctx.strokeRect(8, 8, c.width - 16, c.height - 16);
 
-  ctx.fillStyle = isEv ? '#1b6e42' : '#18191b';
+  ctx.fillStyle = isEv ? '#ffffff' : '#18191b';
   ctx.font = '700 26px "Noto Sans TC", sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(isEv ? '電 動 車' : '離 它 遠 一 點', c.width / 2, 48);

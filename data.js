@@ -5664,17 +5664,24 @@ export function computeResidualValuation(
   let low = Math.max(2.5, baseLow * mMult * cMult);
   let high = Math.max(low + (low < 30 ? 1.5 : 2), baseHigh * mMult * cMult);
 
-  // 2. 一般非限量車款，不超過當年新車價上限（避免低里程＋極新算出比新車還貴）
+  // 2. 防止中古折舊殘值大於新車牌價上限（包含 0 年新車與超跑／稀有車的異常超出）
   const newRange = getOriginalNewCarPriceRange(car, gen);
   let isCapped = false;
-  if (!isRareOrSuper && age >= 1 && newRange.high > 0) {
-    const cap = age <= 2 ? newRange.high * 0.97 : newRange.high * 0.93;
+  if (newRange.high > 0) {
+    const cap = age <= 2 ? newRange.high * 0.96 : newRange.high * 0.93;
     if (high > cap) {
-      high = Math.max(baseLow, cap);
+      high = cap;
       isCapped = true;
     }
     if (low > high * 0.92) {
-      low = Math.max(2.5, high * 0.82);
+      low = Math.max(2.5, high * 0.84);
+    }
+    const newMid = (newRange.low + newRange.high) / 2;
+    if ((low + high) / 2 > newMid && !isRareOrSuper) {
+      const scale = newMid / ((low + high) / 2);
+      low *= scale;
+      high *= scale;
+      isCapped = true;
     }
   }
 
