@@ -13,6 +13,9 @@ export function isEvVehicle(car) {
   return car.powertrain === 'ev' || EV_IDS.has(car.id);
 }
 
+const JEEP_NAME_RE =
+  /\b(jeep|wrangler|gladiator|jimny|defender|g-class|g\s*class|g\s*63|g\s*500|g\s*350|g\s*400|g\s*580|g63|g500|g350|g400|g580|bronco|land\s*cruiser|prado|fj\s*cruiser|pajero|grenadier)\b|吉普|越野/i;
+
 const CROSS_NAME_RE =
   /\b(corolla\s*cross|yaris\s*cross|eclipse\s*cross|crossover|cross|hr-v|hrv|zr-v|cx-3|cx-30|kicks|juke|t-cross|t-roc|venue|kona|stonic|kamiq|karoq|ux|q2|gla|x1|x2|ix1|ex30|mg\s*zs|\bzs\b|asx|crosstrek|\bxv\b|c-hr|chr|countryman|u5|u6)\b/i;
 
@@ -37,6 +40,8 @@ const TRUCK_NAME_RE =
 export function inferBodyType(car) {
   if (!car) return 'sedan';
   const text = `${car.brand || ''} ${car.model || ''} ${car.generation || ''} ${car.silhouetteHint || ''}`;
+  // 吉普／硬派越野車優先於一般休旅
+  if (JEEP_NAME_RE.test(text)) return 'jeep';
   // 跨界小休旅 (Cross) 必須優先於 Yaris / Corolla / Focus 等同名房車或掀背關鍵字
   if (CROSS_NAME_RE.test(text)) return 'cross';
   if (SUV_NAME_RE.test(text)) return 'suv';
@@ -53,7 +58,8 @@ export function pickModelKind(car) {
   const rawBody = car.isCustom || !car.body ? inferBodyType(car) : car.body;
   const text = `${car.brand || ''} ${car.model || ''} ${car.silhouetteHint || ''}`;
 
-  // 車體型態永遠優先於稀有度 SSR（G-Class、Urus、Cullinan、Bentayga 等頂級休旅都正確使用 SUV 模型）
+  // 車體型態永遠優先於稀有度 SSR（G-Class、Defender、Jimny、Wrangler、Urus 等都正確對應專屬車型）
+  if (rawBody === 'jeep' || JEEP_NAME_RE.test(text)) return 'jeep';
   if (rawBody === 'cross' || ((rawBody === 'suv' || rawBody === 'hatch') && CROSS_NAME_RE.test(text))) {
     return 'cross';
   }
@@ -75,6 +81,7 @@ export function getModelKindLabel(kind) {
       cross: '跨界小休旅 Three.js 建模',
       wagon: '旅行車 Three.js 建模',
       suv: '休旅 Three.js 建模',
+      jeep: '吉普越野 Three.js 建模',
       hatch: '五門掀背 Three.js 建模',
       mpv: '商旅 Three.js 建模',
       van: '廂型車 Three.js 建模',
@@ -829,22 +836,19 @@ export function buildProceduralCar3D(car, options = {}) {
   const kind = pickModelKind(car);
   const isEv = isEvVehicle(car);
   const isSport = car?.rarity === 'SR' || car?.rarity === 'SSR' || kind === 'supercar';
+  // 直接套用實拍車漆原色，不做額外飽和度／亮度偏移
   const bodyColor = new THREE.Color(overrideColor || car?.colorHex || '#dcdad4');
-  const hsl = { h: 0, s: 0, l: 0 };
-  bodyColor.getHSL(hsl);
-  if (hsl.s > 0.14) hsl.s = Math.min(0.92, hsl.s * 1.16);
-  hsl.l = Math.max(0.16, Math.min(0.90, hsl.l * 1.04));
-  bodyColor.setHSL(hsl.h, hsl.s, hsl.l);
+  const bodyLum = 0.299 * bodyColor.r + 0.587 * bodyColor.g + 0.114 * bodyColor.b;
 
   const mats = {
     paint: new THREE.MeshPhysicalMaterial({
       name: 'CarPaint',
       color: bodyColor,
-      metalness: 0.14,
-      roughness: 0.18,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.025,
-      envMapIntensity: 1.32,
+      metalness: bodyLum > 0.65 ? 0.08 : 0.14,
+      roughness: 0.2,
+      clearcoat: 0.9,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: bodyLum > 0.65 ? 0.95 : 1.15,
     }),
     glass: new THREE.MeshPhysicalMaterial({
       name: 'Glass',

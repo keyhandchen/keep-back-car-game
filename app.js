@@ -901,8 +901,8 @@ async function recognizeWithGemini(dataUrls, apiKey) {
     '2.若為汽車，先精讀廠徽與銘牌/副標文字(CEFIRO、V6 24V、ALTIS、CAMRY、COROLLA CROSS、YARIS CROSS、CIVIC、RAV4、CR-V、HR-V、CX-5、CX-30、GTI、Hybrid、EV)，有文字一律以文字為準。',
     '3.務必先判別「車體型態」再決定車型：休旅車/SUV(高底盤、黑色防刮輪拱或下側裙、尾門與後擋玻璃一體上掀、無凸出獨立後行李廂平台、後窗較直立) vs 房車/Sedan(低底盤、有明顯凸出三廂獨立後行李廂與傾斜後擋)。特別區分：Corolla Cross vs Altis、Yaris Cross vs Yaris、RAV4 vs Camry、CR-V/HR-V vs Civic、CX-5/CX-30 vs Mazda3、GLC/GLE vs C/E-Class、X1/X3/X5 vs 3/5系列、NX/RX/UX vs ES/IS、Model Y vs Model 3、Cefiro A32/A33 vs Camry。',
     '4.看有無排氣管區分油車/EV；無明確性能徽章勿猜性能版；精準標出車牌框 p:[ymin,xmin,ymax,xmax]（0-1000整數，無則null）。',
-    '只回傳純JSON(短欄位加速)：b=品牌/系統,m=車型,t=車體(sedan|cross|suv|hatch|wagon|mpv|van|truck|coupe),g=世代,y=年份區間,r=N|R|SR|SSR,w=[最低萬,最高萬],c=信心25-98,p=車牌框：',
-    '{"b":"","m":"","t":"cross","g":"","y":"2019-2024","r":"N","w":[50,68],"c":85,"p":[0,0,0,0]}',
+    '只回傳純JSON(短欄位加速)：b=品牌/系統,m=車型,t=車體(sedan|cross|suv|jeep|hatch|wagon|mpv|van|truck|coupe),k=實車烤漆色碼(#RRGGBB),g=世代,y=年份區間,r=N|R|SR|SSR,w=[最低萬,最高萬],c=信心25-98,p=車牌框：',
+    '{"b":"","m":"","t":"cross","k":"#eef0f2","g":"","y":"2019-2024","r":"N","w":[50,68],"c":85,"p":[0,0,0,0]}',
   ].join('\n');
 
   const imageParts = urls.map((u) => {
@@ -963,8 +963,10 @@ async function recognizeWithGemini(dataUrls, apiKey) {
   const plateBoxRaw = parsed.p ?? parsed.plateBox ?? null;
   const plateBox = Array.isArray(plateBoxRaw) && plateBoxRaw.length === 4 ? plateBoxRaw : null;
 
-  const VALID_BODIES = new Set(['sedan', 'cross', 'suv', 'hatch', 'wagon', 'mpv', 'van', 'truck', 'coupe']);
+  const VALID_BODIES = new Set(['sedan', 'cross', 'suv', 'jeep', 'hatch', 'wagon', 'mpv', 'van', 'truck', 'coupe']);
   const rawBodyField = String(parsed.t ?? parsed.body ?? '').toLowerCase().trim();
+  const rawColorField = String(parsed.k ?? parsed.colorHex ?? '').trim();
+  const detectedColor = /^#[0-9a-fA-F]{6}$/.test(rawColorField) ? rawColorField.toLowerCase() : null;
   let mainCar = findCatalogMatch(brand, model, yearRange);
 
   if (!mainCar) {
@@ -1004,6 +1006,7 @@ async function recognizeWithGemini(dataUrls, apiKey) {
     confidence,
     candidates,
     plateBox,
+    detectedColor,
   };
 }
 
@@ -1050,6 +1053,7 @@ async function runScanFlow({ isDemo = false, file = null }) {
   let apiErrorMsg = '';
   let usedSimulationForUpload = false;
   let detectedPlateBox = null;
+  let detectedPaintColor = null;
 
   let isNotCar = false;
 
@@ -1063,6 +1067,7 @@ async function runScanFlow({ isDemo = false, file = null }) {
         confidence = result.confidence;
         candidates = result.candidates;
         detectedPlateBox = result.plateBox || null;
+        detectedPaintColor = result.detectedColor || null;
       }
     } catch (err) {
       usedFallback = true;
@@ -1109,6 +1114,7 @@ async function runScanFlow({ isDemo = false, file = null }) {
     usedSimulationForUpload,
     apiErrorMsg,
     plateAutoMasked,
+    detectedColor: detectedPaintColor,
   });
 }
 
@@ -1205,6 +1211,7 @@ function recordCarCapture(
     coords: captureCoords,
     placeName: captureCoords ? existing?.placeName || `${captureCoords.lat.toFixed(4)}, ${captureCoords.lng.toFixed(4)}` : '未記錄地點',
     photoDataUrl: photoDataUrl || existing?.photoDataUrl || buildTailIllustration(car, false),
+    detectedColor: meta.detectedColor || existing?.detectedColor || null,
     plateAutoMasked: Boolean(meta.plateAutoMasked),
     mileage: savedMileage,
     condition: savedCondition,
@@ -1494,11 +1501,18 @@ function openResultModal(ctx) {
       photoDataUrl && photoDataUrl.startsWith('data:image/') && !photoDataUrl.startsWith('data:image/svg')
         ? photoDataUrl
         : null;
-    resolvePhotoColor(useRealPhoto).then((dominantColor) => {
-      miniViewer3D.showCar(car, { photoDataUrl: useRealPhoto, overrideColor: dominantColor });
-      updateStage3DCar(car, { photoDataUrl: useRealPhoto, overrideColor: dominantColor });
+    const savedColor = entry?.detectedColor || null;
+    if (savedColor) {
+      miniViewer3D.showCar(car, { photoDataUrl: useRealPhoto, overrideColor: savedColor });
+      updateStage3DCar(car, { photoDataUrl: useRealPhoto, overrideColor: savedColor });
       requestAnimationFrame(() => miniViewer3D.resize());
-    });
+    } else {
+      resolvePhotoColor(useRealPhoto).then((dominantColor) => {
+        miniViewer3D.showCar(car, { photoDataUrl: useRealPhoto, overrideColor: dominantColor });
+        updateStage3DCar(car, { photoDataUrl: useRealPhoto, overrideColor: dominantColor });
+        requestAnimationFrame(() => miniViewer3D.resize());
+      });
+    }
   }
 }
 
@@ -2783,7 +2797,7 @@ function updateStage3DCar(car, options = {}) {
     const isRealPhoto =
       Boolean(photo) && photo.startsWith('data:image/') && !photo.startsWith('data:image/svg');
     const cachedColor = isRealPhoto ? getCachedPhotoColor(photo) : null;
-    const initialColor = options.overrideColor || cachedColor || null;
+    const initialColor = options.overrideColor || entry?.detectedColor || cachedColor || null;
     const priceMidWan = Math.round((low + high) / 2);
     const reqId = ++stageColorReqId;
 

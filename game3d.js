@@ -1073,7 +1073,7 @@ export function initGame3D(container) {
       // 電動車：科技感柔和電子雙音提醒
       playTone(ctx, { freq: 523.25, type: 'triangle', start: 0, duration: 0.18, gainPeak: 0.15, filterFreq: 2200 });
       playTone(ctx, { freq: 659.25, type: 'sine', start: 0.11, duration: 0.26, gainPeak: 0.14, filterFreq: 2400 });
-    } else if (kind === 'suv' || kind === 'mpv' || kind === 'van') {
+    } else if (kind === 'suv' || kind === 'mpv' || kind === 'van' || kind === 'jeep') {
       // 休旅／商旅：中低沉穩雙音喇叭
       for (const s of [0, 0.26]) {
         playTone(ctx, { freq: 293.66, type: 'sawtooth', start: s, duration: 0.18, gainPeak: 0.11, filterFreq: 1450 });
@@ -1119,7 +1119,7 @@ export function initGame3D(container) {
   });
 
   // Blender .glb 混合載入管線（有檔案時自動切換高質感模型，無檔案／載入中則無縫退回 Three.js 程式建模）
-  const AVAILABLE_GLB_KINDS = new Set(['cross', 'ev', 'hatch', 'mpv', 'sedan', 'supercar', 'suv', 'truck', 'van', 'wagon']);
+  const AVAILABLE_GLB_KINDS = new Set(['cross', 'ev', 'hatch', 'jeep', 'mpv', 'sedan', 'supercar', 'suv', 'truck', 'van', 'wagon']);
   const gltfLoader = new GLTFLoader();
   const gltfTemplateCache = new Map();
   const gltfFailed = new Set();
@@ -1234,26 +1234,18 @@ export function initGame3D(container) {
           mName === 'orange' ||
           mName.startsWith('orange ')
         ) {
-          // Tomica 經典高光琺瑯烤漆：微幅提亮飽和度、低金屬感＋厚亮透明金油層，任何角度都飽和乾淨不發黑
-          const tomicaColor = paintColor.clone();
-          const hsl = { h: 0, s: 0, l: 0 };
-          tomicaColor.getHSL(hsl);
-          if (hsl.s > 0.14) {
-            hsl.s = Math.min(0.92, hsl.s * 1.16);
-          }
-          hsl.l = Math.max(0.16, Math.min(0.90, hsl.l * 1.04));
-          tomicaColor.setHSL(hsl.h, hsl.s, hsl.l);
-
+          // 直接還原實拍車漆原色（不做額外 HSL 偏移），搭配柔和清漆光澤與低金屬感確保白／灰／軍綠／米色／黑都與實車一致
+          const paintLum = 0.299 * paintColor.r + 0.587 * paintColor.g + 0.114 * paintColor.b;
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: tomicaColor,
-            metalness: 0.14,
-            roughness: 0.18,
-            clearcoat: 1.0,
-            clearcoatRoughness: 0.025,
+            color: paintColor,
+            metalness: paintLum > 0.65 ? 0.08 : paintLum > 0.35 ? 0.12 : 0.16,
+            roughness: 0.20,
+            clearcoat: 0.92,
+            clearcoatRoughness: 0.04,
             ior: 1.5,
-            reflectivity: 1.0,
+            reflectivity: 0.95,
             flatShading: false,
-            envMapIntensity: 1.32,
+            envMapIntensity: paintLum > 0.65 ? 0.95 : 1.15,
           });
         } else if (mName.includes('caraccent') || mName.includes('darkorange')) {
           obj.material = new THREE.MeshPhysicalMaterial({
@@ -1356,7 +1348,7 @@ export function initGame3D(container) {
     const badgeY =
       kind === 'van'
         ? size2.y * 0.60
-        : kind === 'mpv' || kind === 'suv'
+        : kind === 'mpv' || kind === 'suv' || kind === 'jeep'
           ? size2.y * 0.62
           : kind === 'cross'
             ? size2.y * 0.64
