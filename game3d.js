@@ -13,26 +13,155 @@ import {
 
 export { pickModelKind, getModelKindLabel, extractDominantColor };
 
-function createAsphaltTexture() {
+function createAsphaltTextures() {
+  const size = 512;
+  const colorCanvas = document.createElement('canvas');
+  colorCanvas.width = size;
+  colorCanvas.height = size;
+  const cCtx = colorCanvas.getContext('2d');
+
+  const roughCanvas = document.createElement('canvas');
+  roughCanvas.width = size;
+  roughCanvas.height = size;
+  const rCtx = roughCanvas.getContext('2d');
+
+  // 深層柏油底色（微暖炭灰，讓烤漆與車尾紅光更立體）
+  cCtx.fillStyle = '#2c2f34';
+  cCtx.fillRect(0, 0, size, size);
+  rCtx.fillStyle = 'rgb(218,218,218)';
+  rCtx.fillRect(0, 0, size, size);
+
+  // 細微骨材顆粒與路面明暗變化
+  for (let i = 0; i < 24000; i += 1) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const v = 32 + Math.floor(Math.random() * 34);
+    const s = Math.random() < 0.72 ? 1.5 : 2.5;
+    cCtx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
+    cCtx.fillRect(x, y, s, s);
+    const rv = 195 + Math.floor(Math.random() * 50);
+    rCtx.fillStyle = `rgb(${rv},${rv},${rv})`;
+    rCtx.fillRect(x, y, s, s);
+  }
+
+  // 車輪行駛軌跡（略光滑，讓夕陽與夜燈產生真實柏油光澤）
+  const tracks = [size * 0.24, size * 0.41, size * 0.59, size * 0.76];
+  for (const tx of tracks) {
+    const gColor = cCtx.createLinearGradient(tx - 24, 0, tx + 24, 0);
+    gColor.addColorStop(0, 'rgba(18,20,24,0)');
+    gColor.addColorStop(0.5, 'rgba(18,20,24,0.22)');
+    gColor.addColorStop(1, 'rgba(18,20,24,0)');
+    cCtx.fillStyle = gColor;
+    cCtx.fillRect(tx - 24, 0, 48, size);
+
+    const gRough = rCtx.createLinearGradient(tx - 26, 0, tx + 26, 0);
+    gRough.addColorStop(0, 'rgba(140,140,140,0)');
+    gRough.addColorStop(0.5, 'rgba(128,128,128,0.65)');
+    gRough.addColorStop(1, 'rgba(140,140,140,0)');
+    rCtx.fillStyle = gRough;
+    rCtx.fillRect(tx - 26, 0, 52, size);
+  }
+
+  const map = new THREE.CanvasTexture(colorCanvas);
+  map.wrapS = THREE.RepeatWrapping;
+  map.wrapT = THREE.RepeatWrapping;
+  map.repeat.set(2, 22);
+  map.colorSpace = THREE.SRGBColorSpace;
+  map.anisotropy = 4;
+
+  const roughnessMap = new THREE.CanvasTexture(roughCanvas);
+  roughnessMap.wrapS = THREE.RepeatWrapping;
+  roughnessMap.wrapT = THREE.RepeatWrapping;
+  roughnessMap.repeat.set(2, 22);
+  roughnessMap.anisotropy = 4;
+
+  return { map, roughnessMap };
+}
+
+// 細緻金屬銀粉漆微粒貼圖（讓金油層下方呈現 Forza Horizon 等級烤漆層次）
+function createMetallicFlakeBumpTexture() {
+  const size = 256;
   const c = document.createElement('canvas');
-  c.width = 256;
-  c.height = 256;
+  c.width = size;
+  c.height = size;
   const ctx = c.getContext('2d');
-  ctx.fillStyle = '#33363b';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let i = 0; i < 6500; i += 1) {
-    const x = Math.random() * 256;
-    const y = Math.random() * 256;
-    const v = 38 + Math.floor(Math.random() * 34);
-    ctx.fillStyle = `rgb(${v},${v + 1},${v + 3})`;
-    ctx.fillRect(x, y, 2, 2);
+  ctx.fillStyle = '#808080';
+  ctx.fillRect(0, 0, size, size);
+  for (let i = 0; i < 6000; i += 1) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const v = 112 + Math.floor(Math.random() * 34);
+    ctx.fillStyle = `rgb(${v},${v},${v})`;
+    ctx.fillRect(x, y, 1, 1);
   }
   const tex = new THREE.CanvasTexture(c);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(3, 28);
-  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.repeat.set(6, 6);
   return tex;
+}
+
+// Forza Horizon 風格程序化天空＋地平線＋柔光燈帶環境反射貼圖（大幅提升車漆與玻璃真實反光）
+function createForzaEnvironmentMap(pmrem, themeName = 'day') {
+  const envScene = new THREE.Scene();
+  const isNight = themeName === 'night';
+  const isDusk = themeName === 'dusk';
+
+  const topHex = isNight ? '#07122b' : isDusk ? '#26396b' : '#2c77d6';
+  const midHex = isNight ? '#13244a' : isDusk ? '#df7649' : '#89c4f7';
+  const horizonHex = isNight ? '#243a68' : isDusk ? '#ffd38e' : '#f4f8ff';
+
+  const domeGeo = new THREE.SphereGeometry(20, 24, 16);
+  const domeMat = new THREE.MeshBasicMaterial({
+    map: createSkyTexture(topHex, midHex, horizonHex),
+    side: THREE.BackSide,
+  });
+  envScene.add(new THREE.Mesh(domeGeo, domeMat));
+
+  // 深色地面反射，讓車側腰線產生明暗對比（關鍵的寫實汽車反射層次）
+  const floorMat = new THREE.MeshBasicMaterial({ color: isNight ? 0x0a0d14 : isDusk ? 0x26201f : 0x2c3035 });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(40, 40), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.position.y = -2.2;
+  envScene.add(floor);
+
+  // 俐落的高光天棚柔光條，沿車身曲面拉出流暢反光帶
+  const stripColor = isNight ? 0x8db8ff : isDusk ? 0xffdfb0 : 0xffffff;
+  const stripIntensity = isNight ? 0.95 : isDusk ? 1.2 : 1.05;
+  const stripMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(stripColor).multiplyScalar(stripIntensity) });
+  for (const [x, y, z, w, h, ry] of [
+    [0, 8.5, 0, 12, 1.8, 0],
+    [7.5, 4.8, 4.5, 8.0, 1.4, -Math.PI / 3],
+    [-7.5, 4.8, -4.5, 8.0, 1.4, (2 * Math.PI) / 3],
+  ]) {
+    const strip = new THREE.Mesh(new THREE.PlaneGeometry(w, h), stripMat);
+    strip.position.set(x, y, z);
+    strip.lookAt(0, 0, 0);
+    if (ry) strip.rotateZ(ry * 0.05);
+    envScene.add(strip);
+  }
+
+  // 主太陽／暖光高光點，映在烤漆與後擋風玻璃上
+  const sunDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(isDusk ? 2.4 : 1.6, 20),
+    new THREE.MeshBasicMaterial({
+      color: new THREE.Color(isNight ? 0xaed0ff : isDusk ? 0xffc87a : 0xfff8e6).multiplyScalar(isNight ? 1.4 : 2.6),
+    })
+  );
+  sunDisc.position.set(isDusk ? -9 : 8, isDusk ? 2.6 : 9.5, isDusk ? -11 : 7);
+  sunDisc.lookAt(0, 0, 0);
+  envScene.add(sunDisc);
+
+  const rt = pmrem.fromScene(envScene, 0.025);
+  domeGeo.dispose();
+  domeMat.map?.dispose();
+  domeMat.dispose();
+  floor.geometry.dispose();
+  floorMat.dispose();
+  stripMat.dispose();
+  sunDisc.geometry.dispose();
+  sunDisc.material.dispose();
+  return rt;
 }
 
 const DISTANCE_COLORS = {
@@ -248,8 +377,14 @@ export function initGame3D(container) {
   container.appendChild(renderer.domElement);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const envMaps = {
+    day: createForzaEnvironmentMap(pmrem, 'day'),
+    dusk: createForzaEnvironmentMap(pmrem, 'dusk'),
+    night: createForzaEnvironmentMap(pmrem, 'night'),
+  };
   pmrem.dispose();
+  scene.environment = envMaps[initialThemeName].texture;
+  const flakeBumpTex = createMetallicFlakeBumpTexture();
 
   // Gradient sky dome
   const skyGeo = new THREE.SphereGeometry(95, 24, 16);
@@ -329,10 +464,12 @@ export function initGame3D(container) {
   const sun = new THREE.DirectionalLight(initTheme.sunColor, initTheme.sunInt);
   sun.position.set(...initTheme.sunPos);
   sun.castShadow = true;
-  sun.shadow.mapSize.set(1024, 1024);
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.bias = -0.00035;
+  sun.shadow.normalBias = 0.02;
   sun.shadow.camera.near = 2;
   sun.shadow.camera.far = 36;
-  const d = 10;
+  const d = 7.2;
   sun.shadow.camera.left = -d;
   sun.shadow.camera.right = d;
   sun.shadow.camera.top = d;
@@ -343,6 +480,10 @@ export function initGame3D(container) {
   rim.position.set(-6, 5, -9);
   scene.add(rim);
 
+  const sideFill = new THREE.DirectionalLight(0xeef4ff, 0.35);
+  sideFill.position.set(-9, 3.2, 6.5);
+  scene.add(sideFill);
+
   // Ground & asphalt road
   const groundMat = new THREE.MeshStandardMaterial({ color: initTheme.groundColor, roughness: 0.96, metalness: 0.0 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(180, 180), groundMat);
@@ -351,10 +492,16 @@ export function initGame3D(container) {
   ground.receiveShadow = true;
   scene.add(ground);
 
-  const roadTex = createAsphaltTexture();
+  const { map: roadTex, roughnessMap: roadRoughTex } = createAsphaltTextures();
   const road = new THREE.Mesh(
     new THREE.PlaneGeometry(8.8, 130),
-    new THREE.MeshStandardMaterial({ map: roadTex, roughness: 0.88, metalness: 0.06 })
+    new THREE.MeshStandardMaterial({
+      map: roadTex,
+      roughnessMap: roadRoughTex,
+      roughness: 0.92,
+      metalness: 0.08,
+      envMapIntensity: 0.85,
+    })
   );
   road.rotation.x = -Math.PI / 2;
   road.receiveShadow = true;
@@ -566,20 +713,6 @@ export function initGame3D(container) {
   contactShadowMesh.position.y = 0.018;
   scene.add(contactShadowMesh);
 
-  // Need for Speed 風格：車底霓虹底盤燈（夜晚超帥，傍晚柔和發亮）
-  const underglowMat = new THREE.MeshBasicMaterial({
-    color: 0x00e5ff,
-    transparent: true,
-    opacity: 0,
-    depthWrite: false,
-    blending: THREE.AdditiveBlending,
-  });
-  const underglowMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.55, 5.15), underglowMat);
-  underglowMesh.rotation.x = -Math.PI / 2;
-  underglowMesh.position.y = 0.024;
-  underglowMesh.visible = false;
-  scene.add(underglowMesh);
-
   // 黃昏／夜晚車尾燈映在柏油路上的柔和紅光
   const tailGlowMat = new THREE.MeshBasicMaterial({
     color: 0xff2a1c,
@@ -654,6 +787,9 @@ export function initGame3D(container) {
     scene.background.setHex(t.fogColor);
     scene.fog.color.setHex(t.fogColor);
     scene.fog.density = t.fogDensity;
+    if (envMaps[themeName]) {
+      scene.environment = envMaps[themeName].texture;
+    }
 
     groundMat.color.setHex(t.groundColor);
     railMat.color.setHex(t.railColor);
@@ -689,8 +825,6 @@ export function initGame3D(container) {
     hlBulbMat.opacity = themeName === 'night' ? 0.9 : themeName === 'dusk' ? 0.55 : 0;
     tailRoadGlow.visible = lightsOn;
     tailGlowMat.opacity = themeName === 'night' ? 0.28 : themeName === 'dusk' ? 0.12 : 0;
-    underglowMesh.visible = lightsOn;
-    underglowMat.opacity = themeName === 'night' ? 0.42 : themeName === 'dusk' ? 0.18 : 0;
     contactShadowMat.opacity = themeName === 'night' ? 0.72 : 0.92;
   }
 
@@ -1044,69 +1178,82 @@ export function initGame3D(container) {
           mName === 'orange' ||
           mName.startsWith('orange ')
         ) {
-          // 展示間等級金屬烤漆 + 金油層平滑反光（MeshPhysicalMaterial）
+          // Forza Horizon 等級多層金屬烤漆＋透明金油層＋細緻銀粉微粒質感
           obj.material = new THREE.MeshPhysicalMaterial({
             color: paintColor,
-            metalness: 0.62,
-            roughness: 0.16,
+            metalness: 0.56,
+            roughness: 0.22,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.04,
+            clearcoatRoughness: 0.032,
+            ior: 1.52,
+            reflectivity: 1.0,
+            bumpMap: flakeBumpTex,
+            bumpScale: 0.0022,
             flatShading: false,
-            envMapIntensity: 1.75,
+            envMapIntensity: 2.1,
           });
         } else if (mName.includes('caraccent') || mName.includes('darkorange')) {
           obj.material = new THREE.MeshPhysicalMaterial({
             color: paintColor.clone().multiplyScalar(0.66),
-            metalness: 0.52,
-            roughness: 0.24,
-            clearcoat: 0.9,
-            clearcoatRoughness: 0.08,
+            metalness: 0.48,
+            roughness: 0.26,
+            clearcoat: 0.92,
+            clearcoatRoughness: 0.06,
+            ior: 1.5,
             flatShading: false,
-            envMapIntensity: 1.4,
+            envMapIntensity: 1.65,
           });
         } else if (mName.includes('window') || mName.includes('glass')) {
-          // 深色高反光隔熱紙玻璃質感
+          // 深邃陶瓷隔熱紙玻璃（強化天空與地平線鏡面反射）
           obj.material = new THREE.MeshPhysicalMaterial({
-            color: new THREE.Color('#09111f'),
-            metalness: 0.24,
-            roughness: 0.04,
+            color: new THREE.Color('#050a14'),
+            metalness: 0.18,
+            roughness: 0.02,
             clearcoat: 1.0,
-            clearcoatRoughness: 0.02,
+            clearcoatRoughness: 0.015,
+            ior: 1.5,
+            reflectivity: 1.0,
             flatShading: false,
-            envMapIntensity: 2.1,
+            envMapIntensity: 2.65,
           });
         } else if (mName.includes('taillight')) {
-          // 飽和寶石紅發光尾燈
-          obj.material = new THREE.MeshStandardMaterial({
-            color: new THREE.Color('#ff2216'),
+          // 寶石紅透明燈殼＋均勻光條尾燈
+          obj.material = new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color('#b80c0c'),
             emissive: new THREE.Color('#ff1c10'),
-            emissiveIntensity: 2.4,
-            roughness: 0.15,
-            metalness: 0.1,
+            emissiveIntensity: 2.2,
+            roughness: 0.12,
+            metalness: 0.08,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.04,
+            envMapIntensity: 1.8,
           });
         } else if (mName.includes('headlight')) {
-          // 銳利冰白 LED 頭燈
-          obj.material = new THREE.MeshStandardMaterial({
-            color: new THREE.Color('#fff9eb'),
-            emissive: new THREE.Color('#fff3d1'),
+          // 晶透 LED 投射頭燈
+          obj.material = new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color('#fffdf6'),
+            emissive: new THREE.Color('#fff4d6'),
             emissiveIntensity: 1.9,
-            roughness: 0.08,
-            metalness: 0.15,
+            roughness: 0.06,
+            metalness: 0.1,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.03,
+            envMapIntensity: 2.0,
           });
         } else if (mName.includes('grey') || mName.includes('rim')) {
-          // 亮面切削金屬鋁圈
+          // 亮面切削鑽石鋁圈
           obj.material = new THREE.MeshStandardMaterial({
-            color: new THREE.Color('#d2d8e0'),
-            metalness: 0.92,
-            roughness: 0.16,
-            envMapIntensity: 1.55,
+            color: new THREE.Color('#dce3ec'),
+            metalness: 0.96,
+            roughness: 0.12,
+            envMapIntensity: 2.1,
           });
         } else if (mName.includes('black') || mName.includes('tire')) {
-          // 霧面輪胎與深黑飾件對比
+          // 霧面硫化橡膠輪胎與緞面黑飾件
           const mat = origMat.clone();
-          mat.color?.set('#1a1d24');
-          if ('roughness' in mat) mat.roughness = lname.includes('wheel') ? 0.85 : 0.42;
-          if ('metalness' in mat) mat.metalness = lname.includes('wheel') ? 0.05 : 0.3;
+          mat.color?.set('#14171d');
+          if ('roughness' in mat) mat.roughness = lname.includes('wheel') ? 0.86 : 0.42;
+          if ('metalness' in mat) mat.metalness = lname.includes('wheel') ? 0.04 : 0.25;
           obj.material = mat;
         } else {
           obj.material = origMat.clone();
@@ -1122,14 +1269,6 @@ export function initGame3D(container) {
     const scale = targetLen / maxHoriz;
     clone.scale.setScalar(scale);
 
-    // Need for Speed 低趴寬體姿態（跑車／房車／純電／掀背／旅行車）
-    const isTunerKind =
-      kind === 'supercar' || kind === 'sedan' || kind === 'ev' || kind === 'hatch' || kind === 'wagon';
-    if (isTunerKind) {
-      clone.scale.x *= 1.08;
-      clone.scale.y *= 0.93;
-    }
-
     // 長軸在 X 方向則轉 90°；已在 Z 方向則轉 180° 避免倒退走
     if (size.x > size.z * 1.15) {
       clone.rotation.y = Math.PI / 2;
@@ -1144,79 +1283,11 @@ export function initGame3D(container) {
     box2.getSize(size2);
     clone.position.set(-center2.x, -box2.min.y, -center2.z);
 
-    // 重新計算置中後的車尾邊界，貼上高對比品牌與車型字標
+    // 保持乾淨圓潤的正常原廠車體（無尾翼、無大包、無霓虹底盤燈）
     const wrapper = new THREE.Group();
     wrapper.add(clone);
 
-    // NFS 街頭改裝空力套件：碳纖維 GT 大尾翼 + 前下巴擾流 + 後擴散器 + 燒鈦四出尾管
-    const carbonMat = new THREE.MeshPhysicalMaterial({
-      color: new THREE.Color('#141820'),
-      metalness: 0.48,
-      roughness: 0.24,
-      clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
-      envMapIntensity: 1.5,
-    });
     const isEv = isEvVehicle(car);
-    const neonHex = isEv ? 0x00e5ff : kind === 'supercar' ? 0xff1f6d : car?.rarity === 'SR' ? 0xff9100 : 0x38bdf8;
-    underglowMat.color.setHex(neonHex);
-
-    if (isTunerKind) {
-      // 前下巴碳纖維擾流板
-      const splitter = new THREE.Mesh(new THREE.BoxGeometry(size2.x * 0.94, 0.045, 0.34), carbonMat);
-      splitter.position.set(0, 0.14, -size2.z / 2 + 0.04);
-      wrapper.add(splitter);
-
-      // 後下碳纖維擴散器
-      const diffuser = new THREE.Mesh(new THREE.BoxGeometry(size2.x * 0.88, 0.14, 0.24), carbonMat);
-      diffuser.position.set(0, 0.22, size2.z / 2 - 0.06);
-      wrapper.add(diffuser);
-
-      // 燒鈦四出排氣尾管（純電車改發光霓虹空力條）
-      if (isEv) {
-        const evBar = new THREE.Mesh(
-          new THREE.BoxGeometry(size2.x * 0.62, 0.032, 0.06),
-          new THREE.MeshBasicMaterial({ color: 0x00e5ff })
-        );
-        evBar.position.set(0, 0.19, size2.z / 2 + 0.05);
-        wrapper.add(evBar);
-      } else {
-        const tiMat = new THREE.MeshStandardMaterial({
-          color: new THREE.Color('#6fa8ff'),
-          emissive: new THREE.Color('#1d4ed8'),
-          emissiveIntensity: 0.35,
-          metalness: 0.96,
-          roughness: 0.16,
-        });
-        for (const sx of [-0.52, -0.36, 0.36, 0.52]) {
-          const tip = new THREE.Mesh(new THREE.CylinderGeometry(0.044, 0.044, 0.22, 16), tiMat);
-          tip.rotation.x = Math.PI / 2;
-          tip.position.set(sx * (size2.x / 1.9), 0.21, size2.z / 2 + 0.05);
-          wrapper.add(tip);
-        }
-      }
-
-      // 競技感碳纖維 GT 大尾翼（跑車／房車／純電／掀背）
-      if (kind !== 'wagon') {
-        const wingW = size2.x * 0.98;
-        const wingY = kind === 'supercar' ? size2.y + 0.06 : size2.y * 0.84;
-        const wingZ = size2.z / 2 - 0.22;
-        const blade = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.045, 0.32), carbonMat);
-        blade.position.set(0, wingY, wingZ);
-        blade.rotation.x = 0.08;
-        wrapper.add(blade);
-        for (const side of [-1, 1]) {
-          const postH = kind === 'supercar' ? 0.34 : 0.26;
-          const post = new THREE.Mesh(new THREE.BoxGeometry(0.045, postH, 0.14), carbonMat);
-          post.position.set(side * (wingW * 0.30), wingY - postH / 2, wingZ - 0.05);
-          wrapper.add(post);
-          const endp = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.16, 0.36), carbonMat);
-          endp.position.set(side * (wingW / 2), wingY, wingZ);
-          wrapper.add(endp);
-        }
-      }
-    }
-
     const badgeTex = createRearBadgeTexture(car, isEv);
     const badgeW = Math.min(1.65, size2.x * 0.86);
     const badgeH = badgeW * 0.25;
@@ -1324,6 +1395,7 @@ export function initGame3D(container) {
     lastT = now;
 
     roadTex.offset.y -= (roadSpeed * dt) / 4.3;
+    roadRoughTex.offset.y = roadTex.offset.y;
     for (const dMesh of dashes) {
       dMesh.position.z += roadSpeed * dt;
       if (dMesh.position.z > 24) dMesh.position.z -= 73.6;
@@ -1370,9 +1442,6 @@ export function initGame3D(container) {
 
     distanceGroup.position.z = carPivot.position.z;
     contactShadowMesh.position.set(carPivot.position.x, 0.018, carPivot.position.z);
-    if (underglowMesh.visible) {
-      underglowMesh.position.set(carPivot.position.x, 0.024, carPivot.position.z);
-    }
     if (tailRoadGlow.visible) {
       tailRoadGlow.position.set(carPivot.position.x, 0.028, carPivot.position.z + 2.55);
     }
@@ -1439,10 +1508,9 @@ export function initMiniViewer3D(container) {
   container.appendChild(renderer.domElement);
 
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  const envMap = createForzaEnvironmentMap(pmrem, 'day');
   pmrem.dispose();
-
-  const controls = new OrbitControls(camera, renderer.domElement);
+  scene.environment = envMap.texture;
   controls.enableDamping = true;
   controls.enablePan = false;
   controls.autoRotate = true;
