@@ -538,6 +538,49 @@ export function initGame3D(container) {
     poles.push(group);
   }
 
+  // 路面貼地接觸陰影貼圖（讓車子看起來沉穩貼地、不飄浮）
+  function createContactShadowTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256;
+    c.height = 128;
+    const ctx = c.getContext('2d');
+    const grad = ctx.createRadialGradient(128, 64, 18, 128, 64, 120);
+    grad.addColorStop(0, 'rgba(0, 0, 0, 0.58)');
+    grad.addColorStop(0.55, 'rgba(0, 0, 0, 0.28)');
+    grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 256, 128);
+    const tex = new THREE.CanvasTexture(c);
+    return tex;
+  }
+
+  const contactShadowTex = createContactShadowTexture();
+  const contactShadowMat = new THREE.MeshBasicMaterial({
+    map: contactShadowTex,
+    transparent: true,
+    depthWrite: false,
+    opacity: 0.9,
+  });
+  const contactShadowMesh = new THREE.Mesh(new THREE.PlaneGeometry(2.65, 5.4), contactShadowMat);
+  contactShadowMesh.rotation.x = -Math.PI / 2;
+  contactShadowMesh.position.y = 0.018;
+  scene.add(contactShadowMesh);
+
+  // 黃昏／夜晚車尾燈映在柏油路上的柔和紅光
+  const tailGlowMat = new THREE.MeshBasicMaterial({
+    color: 0xff2a1c,
+    transparent: true,
+    opacity: 0,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const tailRoadGlow = new THREE.Mesh(new THREE.CircleGeometry(1.55, 24), tailGlowMat);
+  tailRoadGlow.rotation.x = -Math.PI / 2;
+  tailRoadGlow.scale.set(1.15, 1.35, 1);
+  tailRoadGlow.position.set(0, 0.028, 2.75);
+  tailRoadGlow.visible = false;
+  scene.add(tailRoadGlow);
+
   // 傍晚與夜晚自動開啟的車頭大燈光束（跟隨 carPivot 前進方向 -Z 照射路面）
   const headlightGroup = new THREE.Group();
   const hlBeamMat = new THREE.MeshBasicMaterial({
@@ -624,12 +667,15 @@ export function initGame3D(container) {
     houseLights.visible = themeName !== 'day';
     houseLightsMat.opacity = themeName === 'night' ? 0.92 : 0.42;
 
-    // 傍晚與夜晚自動開啟車頭大燈與路面光束
+    // 傍晚與夜晚自動開啟車頭大燈與車尾紅光地面反射
     const lightsOn = themeName === 'dusk' || themeName === 'night';
     headlightGroup.visible = lightsOn;
     hlBeamMat.opacity = themeName === 'night' ? 0.24 : themeName === 'dusk' ? 0.11 : 0;
     hlPoolMat.opacity = themeName === 'night' ? 0.36 : themeName === 'dusk' ? 0.16 : 0;
     hlBulbMat.opacity = themeName === 'night' ? 0.9 : themeName === 'dusk' ? 0.55 : 0;
+    tailRoadGlow.visible = lightsOn;
+    tailGlowMat.opacity = themeName === 'night' ? 0.28 : themeName === 'dusk' ? 0.12 : 0;
+    contactShadowMat.opacity = themeName === 'night' ? 0.72 : 0.92;
   }
 
   function setTimeTheme(mode = 'auto') {
@@ -939,8 +985,8 @@ export function initGame3D(container) {
       obj.castShadow = true;
       obj.receiveShadow = true;
       if (obj.material) {
-        const mat = obj.material.clone();
-        const mName = `${mat.name || ''} ${objName}`.toLowerCase();
+        const origMat = obj.material;
+        const mName = `${origMat.name || ''} ${objName}`.toLowerCase();
         if (
           mName.includes('carpaint') ||
           mName.includes('paint') ||
@@ -949,13 +995,70 @@ export function initGame3D(container) {
           mName === 'orange' ||
           mName.startsWith('orange ')
         ) {
-          mat.color?.copy(paintColor);
-          if ('roughness' in mat) mat.roughness = 0.22;
-          if ('metalness' in mat) mat.metalness = 0.38;
+          // 展示間等級金屬烤漆 + 金油層反光（MeshPhysicalMaterial）
+          obj.material = new THREE.MeshPhysicalMaterial({
+            color: paintColor,
+            metalness: 0.62,
+            roughness: 0.16,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.04,
+            envMapIntensity: 1.75,
+          });
         } else if (mName.includes('caraccent') || mName.includes('darkorange')) {
-          mat.color?.copy(paintColor).multiplyScalar(0.72);
+          obj.material = new THREE.MeshPhysicalMaterial({
+            color: paintColor.clone().multiplyScalar(0.66),
+            metalness: 0.52,
+            roughness: 0.24,
+            clearcoat: 0.9,
+            clearcoatRoughness: 0.08,
+            envMapIntensity: 1.4,
+          });
+        } else if (mName.includes('window') || mName.includes('glass')) {
+          // 深色高反光隔熱紙玻璃質感
+          obj.material = new THREE.MeshPhysicalMaterial({
+            color: new THREE.Color('#09111f'),
+            metalness: 0.24,
+            roughness: 0.04,
+            clearcoat: 1.0,
+            clearcoatRoughness: 0.02,
+            envMapIntensity: 2.1,
+          });
+        } else if (mName.includes('taillight')) {
+          // 飽和寶石紅發光尾燈
+          obj.material = new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#ff2216'),
+            emissive: new THREE.Color('#ff1c10'),
+            emissiveIntensity: 2.4,
+            roughness: 0.15,
+            metalness: 0.1,
+          });
+        } else if (mName.includes('headlight')) {
+          // 銳利冰白 LED 頭燈
+          obj.material = new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#fff9eb'),
+            emissive: new THREE.Color('#fff3d1'),
+            emissiveIntensity: 1.9,
+            roughness: 0.08,
+            metalness: 0.15,
+          });
+        } else if (mName.includes('grey') || mName.includes('rim')) {
+          // 亮面切削金屬鋁圈
+          obj.material = new THREE.MeshStandardMaterial({
+            color: new THREE.Color('#d2d8e0'),
+            metalness: 0.92,
+            roughness: 0.16,
+            envMapIntensity: 1.55,
+          });
+        } else if (mName.includes('black') || mName.includes('tire')) {
+          // 霧面輪胎與深黑飾件對比
+          const mat = origMat.clone();
+          mat.color?.set('#1a1d24');
+          if ('roughness' in mat) mat.roughness = lname.includes('wheel') ? 0.85 : 0.42;
+          if ('metalness' in mat) mat.metalness = lname.includes('wheel') ? 0.05 : 0.3;
+          obj.material = mat;
+        } else {
+          obj.material = origMat.clone();
         }
-        obj.material = mat;
       }
     });
 
@@ -1137,6 +1240,10 @@ export function initGame3D(container) {
     }
 
     distanceGroup.position.z = carPivot.position.z;
+    contactShadowMesh.position.set(carPivot.position.x, 0.018, carPivot.position.z);
+    if (tailRoadGlow.visible) {
+      tailRoadGlow.position.set(carPivot.position.x, 0.028, carPivot.position.z + 2.55);
+    }
     if (headlightGroup.visible) {
       headlightGroup.position.set(carPivot.position.x, carPivot.position.y, carPivot.position.z);
     }
