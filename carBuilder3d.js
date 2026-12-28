@@ -60,6 +60,7 @@ export function pickModelKind(car) {
 
   // 車體型態永遠優先於稀有度 SSR（G-Class、Defender、Jimny、Wrangler、Urus 等都正確對應專屬車型）
   if (rawBody === 'jeep' || JEEP_NAME_RE.test(text)) return 'jeep';
+  if (isEvVehicle(car) && (rawBody === 'suv' || rawBody === 'cross')) return 'ev_suv';
   if (rawBody === 'cross' || ((rawBody === 'suv' || rawBody === 'hatch') && CROSS_NAME_RE.test(text))) {
     return 'cross';
   }
@@ -81,6 +82,7 @@ export function getModelKindLabel(kind) {
       cross: '跨界小休旅 Three.js 建模',
       wagon: '旅行車 Three.js 建模',
       suv: '休旅 Three.js 建模',
+      ev_suv: '純電休旅 Three.js 建模',
       jeep: '吉普越野 Three.js 建模',
       hatch: '五門掀背 Three.js 建模',
       mpv: '商旅 Three.js 建模',

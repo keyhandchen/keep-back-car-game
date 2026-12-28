@@ -1091,7 +1091,7 @@ export function initGame3D(container) {
       playTone(ctx, { freq: 185, type: 'sawtooth', start: 0, duration: 0.56, gainPeak: 0.14, filterFreq: 950 });
       playTone(ctx, { freq: 233, type: 'square', start: 0, duration: 0.56, gainPeak: 0.08, filterFreq: 880 });
       playTone(ctx, { freq: 277, type: 'sawtooth', start: 0, duration: 0.56, gainPeak: 0.07, filterFreq: 1000 });
-    } else if (kind === 'ev') {
+    } else if (kind === 'ev' || kind === 'ev_suv') {
       // 電動車：科技感柔和電子雙音提醒
       playTone(ctx, { freq: 523.25, type: 'triangle', start: 0, duration: 0.18, gainPeak: 0.15, filterFreq: 2200 });
       playTone(ctx, { freq: 659.25, type: 'sine', start: 0.11, duration: 0.26, gainPeak: 0.14, filterFreq: 2400 });
@@ -1141,7 +1141,7 @@ export function initGame3D(container) {
   });
 
   // Blender .glb 混合載入管線（有檔案時自動切換高質感模型，無檔案／載入中則無縫退回 Three.js 程式建模）
-  const AVAILABLE_GLB_KINDS = new Set(['cross', 'ev', 'hatch', 'jeep', 'mpv', 'sedan', 'supercar', 'suv', 'truck', 'van', 'wagon']);
+  const AVAILABLE_GLB_KINDS = new Set(['cross', 'ev', 'ev_suv', 'hatch', 'jeep', 'mpv', 'sedan', 'supercar', 'suv', 'truck', 'van', 'wagon']);
   const gltfLoader = new GLTFLoader();
   const gltfTemplateCache = new Map();
   const gltfFailed = new Set();
@@ -1208,7 +1208,7 @@ export function initGame3D(container) {
         ? 4.85
         : kind === 'mpv'
           ? 4.65
-          : kind === 'suv'
+          : kind === 'suv' || kind === 'ev_suv'
             ? 4.55
             : kind === 'cross'
               ? 4.25
@@ -1370,7 +1370,7 @@ export function initGame3D(container) {
     const badgeY =
       kind === 'van'
         ? size2.y * 0.60
-        : kind === 'mpv' || kind === 'suv' || kind === 'jeep'
+        : kind === 'mpv' || kind === 'suv' || kind === 'ev_suv' || kind === 'jeep'
           ? size2.y * 0.62
           : kind === 'cross'
             ? size2.y * 0.64
