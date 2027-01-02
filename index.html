@@ -277,11 +277,17 @@
         <summary class="changelog-summary">
           <div>
             <h2 class="section-title">最近更新紀錄</h2>
-            <p class="section-sub">最新：2026-12-28（點擊展開／收合）</p>
+            <p class="section-sub">最新：2027-01-02（點擊展開／收合）</p>
           </div>
           <span class="changelog-toggle-icon" aria-hidden="true"></span>
         </summary>
         <div class="changelog-list">
+          <article class="changelog-item">
+            <time class="changelog-date" datetime="2027-01-02">2027-01-02</time>
+            <ul class="changelog-points">
+              <li>升級全 **12 款 `.glb` 密合圓潤曲面**：先在 Blender 執行 `remove_doubles` 焊接重複頂點（消除 `72%` 冗餘頂點並徹底避免蜂巢破洞），再套用 `SUBSURF` 細分 1 層 ＋ `SMOOTH` ＋ `52°` `EdgeSplit`，讓車身圓潤密合且更輕量（`270–450 KB`）。</li>
+            </ul>
+          </article>
           <article class="changelog-item">
             <time class="changelog-date" datetime="2026-12-28">2026-12-28</time>
             <ul class="changelog-points">
